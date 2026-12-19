@@ -29,7 +29,7 @@ carry an inline note rather than being moved or deleted.
 
 | Claim | Qualification |
 | --- | --- |
-| `budget50 = 18.06` at n=28, L=10 | SE is **+-0.11**, not the +-0.09 printed in section 7. Coverage is understated ~1.24x and the bootstrap fix is NOT yet written (section 8). |
+| `budget50 = 18.06` at n=28, L=10 | SE is **+-0.11**, not the +-0.09 printed in section 7. Coverage is understated ~1.15x (section 14) and the bootstrap fix is NOT yet written (section 8). |
 | Time-memory product not conserved | Direction robust across every run. But the figures come from the windowed estimator, which section 7 measures as +0.55 biased. A slope-dependent bias does not cancel in an L9-L10 difference, so the magnitudes are suspect even though the sign is not. Re-measure with `strict_crossing` before quoting any number. |
 
 **Not established, and should not be cited**
@@ -415,7 +415,7 @@ simulator. Nothing here transfers.
 ## 13. Two measurements of one cell disagree beyond their intervals
 
 The re-measurement of section 2 put `blind`, n=28, L=10 at **18.266 +- 0.074**
-(0.092 after the 1.24x coverage correction). Section 7's validated figure for
+(0.085 after the 1.15x coverage correction of section 14). Section 7's validated figure for
 the same cell is **18.06 +- 0.11**. Both used `strict_crossing`, both two-pass,
 on disjoint seeds.
 
@@ -425,7 +425,7 @@ They are not statistically incompatible, but the gap exceeds either interval
 alone, and the cause is identifiable rather than random: the two runs bracketed
 different integer pairs (17-18 versus 18-19), and section 7 already records
 that SE depends on the local slope at the bracketing pair. So the coverage
-problem of CHANGELOG 16 is **not repaired by a 1.24x factor** -- that factor
+problem of CHANGELOG 16 is **not repaired by any inflation factor** -- that factor
 was itself estimated at this cell, and independent measurements here still
 disperse by more than it allows.
 
@@ -440,3 +440,33 @@ understated interval looks like from the outside, and no inflation factor
 fitted at one cell will fix it. The bootstrap must resample and recompute the
 whole two-pass procedure, bracket selection included, or it will keep
 measuring the wrong variance.
+
+## 14. The coverage figure itself was one underpowered run
+
+The 1.24x SE understatement quoted all session came from a single 400-replicate
+study. Re-measured across seeds:
+
+    400 reps, seed 7     0.907 +- 0.014
+    400 reps, seed 11    0.907 +- 0.014
+    400 reps, seed 23    0.943 +- 0.012
+    1200 reps, seed 31   0.911 +- 0.008
+
+True coverage is about **0.911**, so the understatement is **1.15x**, not 1.24x.
+The original 0.887 was within ~1.7 SE of 0.911 -- noise, reported as a
+measurement. Every figure derived from 1.24x is slightly overstated: the
+validated crossing restates as 18.06 +- 0.104, not +-0.11.
+
+**This sharpens section 13 rather than softening it.** If the interval is only
+1.15x too narrow, then two measurements of one cell differing by 0.21 is even
+less explicable as variance. Bracket selection looks systematic, not noisy.
+
+And the synthetic harness cannot reproduce it. A gate drawing logistic data
+with two grids that bracket different integer pairs finds fewer than 3 of 40
+pairs disagreeing -- it passes. Real curves are kinked, so synthetic draws
+understate the estimator's pathologies, the same failure already recorded for
+the band-fit comparison in section 8. The bracket gate has been re-scoped to
+claim only what it tests.
+
+**Missing gate.** Reproducing section 13 needs two independent full two-pass
+measurements of one real cell, compared against their own intervals. That is
+minutes of compute, not seconds, and belongs in a slow tier. It does not exist.

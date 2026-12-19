@@ -91,8 +91,8 @@ with different pairs, and that selection variance never enters the formula.
 
 Coverage study, 400 replicates per curve, nominal 0.95:
 
-    logistic              0.887    mean bias -0.004    SE low by ~1.24x
-    kinked (as measured)  0.845    mean bias +0.048    SE low by ~1.38x
+    logistic              0.887    mean bias -0.004    SE low by ~1.15x (see 18)
+    kinked (as measured)  0.845    mean bias +0.048    SE low by ~1.38x (single 400-rep estimate)
 
 Near-zero bias with sub-nominal coverage can only mean the quoted SE is too
 small. Every SE reported before this entry is optimistic by roughly that

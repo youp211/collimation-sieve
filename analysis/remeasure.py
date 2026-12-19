@@ -20,7 +20,7 @@ sys.path.insert(0, HERE); sys.path.insert(0, os.path.join(HERE, "..", "src"))
 from sweep3 import trial
 from fitlib import strict_crossing
 
-SE_INFLATION = 1.24   # measured, CHANGELOG 16
+SE_INFLATION = 1.15   # measured at 1200 replicates; the earlier 1.24 came from one 400-rep run
 WINDOWS = {9: (20, 24, 28, 32, 36), 10: (14, 16, 18, 20, 22, 24)}
 
 def run(jobs, procs):
