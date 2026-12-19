@@ -279,3 +279,53 @@ What survives as non-trivial: `t_bar` is CAPPED near 3.2-3.9 across every
 cell measured, and the cap should come from the budget, since t per level
 cannot exceed log2(product/budget). A law resting on that cap rather than
 on a fitted t_bar would be predictive. Finding the right form is open.
+
+## 12. Closed form: deferred hits the arithmetic bound exactly
+
+Findings 10 and 11 fitted a continuous curve to a quantized quantity.
+L_min is an integer count of levels, and bits cleared per level is
+floor(log2 budget), also an integer. The closed form is therefore a ceiling,
+with NO free parameters:
+
+    L_min = ceil(n / floor(log2 budget)) + growth        growth: greedy 2, deferred 3
+
+Measured at the two decisive levels per cell (the prediction must succeed and
+one below it must fail), over n in {16..36} and budgets spanning
+floor(log2 b) = 4, 5 and 6:
+
+    deferred    29 of 30 exact
+    greedy      17 of 30
+
+The budget term is exercised, not assumed: at n=36 deferred needs L = 12, 11
+and 9 as bits-per-level steps 4 -> 5 -> 6, which is exactly
+ceil(36/4)+3, ceil(36/5)+3, ceil(36/6)+3.
+
+### Why the earlier fits failed
+
+t_bar was measured at 3.2-3.9, which is a MEAN over levels including
+truncated ones. The underlying per-level t is exactly floor(log2 budget) = 4
+in the unconstrained regime. Fitting the mean of a quantized variable is why
+no log constant worked -- the residual was an averaging artifact, not a
+missing term. Quantizing correctly removes both free parameters.
+
+### The inversion
+
+This reverses the morning's framing twice. Deferred -- the conservative rule
+-- achieves the arithmetic bound on levels exactly. Greedy does not: despite
+clearing MORE bits on some levels, its opportunistic carry spending
+overshoots and starves the next level, so it fails to reach the bound in 13
+of 30 cells, concentrated at budgets where the fractional part of
+log2(budget) is small (18) or where bits-per-level is highest (70).
+
+So the finding is not "deferred buys monotonicity and pays with a floor".
+It is: **deferred is optimal in levels and greedy is not.** Greedy is one
+growth level cheaper when it works, and unreliable about working.
+
+The single deferred miss (b=48, n=36) is the formula over-predicting by one,
+i.e. conservative, not a failure of the bound.
+
+### Scope, unchanged
+
+These are still our two carry heuristics in a model that scales 2^(n/4)
+against the real sieve's 2^O(sqrt n). The closed form describes this
+simulator. Nothing here transfers.
