@@ -89,6 +89,24 @@ Measured spreads range 0.5 to 2.3 against a known grid bias of 0.086, so the
 direction and existence are robust. Memory is worth strictly more than queries:
 trading queries for budget costs total work.
 
+> **Re-measured 2026-12-19 with `strict_crossing`** (analysis/remeasure.py),
+> two-pass, 2,000 seeds per deepened budget, seeds disjoint from everything
+> above:
+>
+> | variant | c at L9 | c at L10 | spread |
+> | --- | --- | --- | --- |
+> | blind | 6.716 | 7.191 | **+0.475** |
+> | grow | 6.714 | refused | -- |
+>
+> The direction is confirmed with the estimator that refuses coarse grids.
+> The original spread of 0.529 was ~11% high, so the windowed bias partly
+> cancelled in the difference after all -- the claim was imprecise, not wrong.
+>
+> `grow` at L10 was REFUSED: the deepened window 16-18 failed to bracket 0.5.
+> No cross-level comparison for `grow` exists yet.
+>
+> **Do not quote the intervals.** See the note below.
+
 ### 3. Two correctness requirements of the model
 
 - **Fractional bit accounting must carry.** Computing `t = floor(log2(product /
@@ -393,3 +411,32 @@ i.e. conservative, not a failure of the bound.
 These are still our two carry heuristics in a model that scales 2^(n/4)
 against the real sieve's 2^O(sqrt n). The closed form describes this
 simulator. Nothing here transfers.
+
+## 13. Two measurements of one cell disagree beyond their intervals
+
+The re-measurement of section 2 put `blind`, n=28, L=10 at **18.266 +- 0.074**
+(0.092 after the 1.24x coverage correction). Section 7's validated figure for
+the same cell is **18.06 +- 0.11**. Both used `strict_crossing`, both two-pass,
+on disjoint seeds.
+
+    difference 0.21, combined SE ~0.14, z ~ 1.5
+
+They are not statistically incompatible, but the gap exceeds either interval
+alone, and the cause is identifiable rather than random: the two runs bracketed
+different integer pairs (17-18 versus 18-19), and section 7 already records
+that SE depends on the local slope at the bracketing pair. So the coverage
+problem of CHANGELOG 16 is **not repaired by a 1.24x factor** -- that factor
+was itself estimated at this cell, and independent measurements here still
+disperse by more than it allows.
+
+Consequence for section 2: the reported `SE(c)` of 0.003-0.007 is not
+credible. Propagating a realistic +-0.2 on b50 gives roughly +-0.016 on c, so
+the L9-to-L10 spread is about **+0.475 +- 0.023**. The direction survives
+comfortably; the |z| of 59.6 that the script printed does not mean anything.
+
+**This is the strongest argument yet for the bootstrap.** Two honest runs of
+the same protocol on the same cell differing by 0.21 is exactly what an
+understated interval looks like from the outside, and no inflation factor
+fitted at one cell will fix it. The bootstrap must resample and recompute the
+whole two-pass procedure, bracket selection included, or it will keep
+measuring the wrong variance.
