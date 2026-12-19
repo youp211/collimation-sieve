@@ -15,9 +15,9 @@ import csv, math, sys, os
 from collections import defaultdict
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 try:
-    from fitlib import window_crossing
+    from fitlib import strict_crossing
 except ImportError:
-    window_crossing = None
+    strict_crossing = None
 
 def erfc_p(z):
     return 2 * (1 - 0.5 * (1 + math.erf(z / math.sqrt(2))))
@@ -134,21 +134,36 @@ def main(path):
     # crossing resolves here where it saturates in levels. If queries x
     # budget50 is constant across levels for a given n, that is a genuine
     # time-memory tradeoff rather than a quantization lattice.
-    print("\ncrossing in budget at fixed levels (needs >=3 budgets per n,levels)")
+    print("\ncrossing in budget at fixed levels (needs >=2 budgets per n,levels)")
+    skipped = []
     for v in variants:
         rows = []
         for n in ns:
             for l in sorted({k[3] for k in cells if k[0] == v and k[1] == n}):
                 pts = [(b, s, t) for (vv, nn, bb, ll), (s, t) in cells.items()
                        if vv == v and nn == n and ll == l for b in [bb]]
-                if len({p[0] for p in pts}) < 3:
-                    continue
-                informative = sum(1 for _, s, t in pts if 0 < s < t)
-                f = (window_crossing(pts) if window_crossing else None) or logistic_crossing(pts)
+                if len({p[0] for p in pts}) < 2:
+                    continue      # strict_crossing needs only the straddling pair
+                # strict_crossing is the default: the band and window fits were
+                # measured to be worse (bias +0.28 and +0.55 against a validated
+                # reference), because the solve curve is not logistic.
+                refusal = None
+                if strict_crossing:
+                    f, refusal = strict_crossing(pts)
+                else:
+                    f = logistic_crossing(pts)
                 if not f:
+                    skipped.append((n, l, refusal or "no crossing"))
                     continue
                 b50, se, _used = f
-                sat = informative < 3          # too few graded points to resolve
+                # saturated means the straddling pair carries no gradation --
+                # a rate pinned at 0 or 1 -- NOT that few budgets were sampled.
+                # A deliberate two-point deep run is fully resolved.
+                ordered = sorted((s/t, s, t) for _, s, t in pts)
+                below = [r for r in ordered if r[0] < 0.5]
+                above = [r for r in ordered if r[0] >= 0.5]
+                sat = (not below or not above
+                       or below[-1][1] == 0 or above[0][1] == above[0][2])
                 if b50 <= 0:
                     continue
                 prod = l + math.log2(b50)
@@ -176,6 +191,10 @@ def main(path):
                        else f"NOT conserved: c {direction}, |z| {z:.1f}")
             print(f"    n={n}: c spread across levels = {spread:.3f}  -> {verdict}")
 
+    if skipped:
+        print("\n  refused cells:")
+        for n, l, why in skipped:
+            print(f"    n={n} levels={l}: {why}")
     print("\n  cells marked *saturated jump 0 -> 1 between adjacent levels: the level")
     print("  grid is coarser than the transition, so the crossing is known only to")
     print("  within the interval. They are excluded from the means above.")

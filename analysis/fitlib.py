@@ -86,3 +86,35 @@ def strict_crossing(points, log_x=True, max_gap=0.45, lo_p=0.02, hi_p=0.98):
     if log_x:
         return (2**x50, (2**x50)*math.log(2)*se, 2), None
     return (x50, se, 2), None
+
+def band_crossing(points, log_x=True, band=0.30, min_pts=3, max_gap=0.45):
+    """Local fit over every sampled point whose rate falls within `band` of
+    0.5, instead of the straddling pair alone. Uses the information already
+    paid for without reaching across the curvature that makes a wide logit fit
+    misspecified: the band bounds how far the fit extends, the straddling pair
+    still anchors it. Falls back to strict_crossing when the band is too thin.
+    Returns ((x50, se, n_used), None) or (None, reason).
+    """
+    pts = sorted(((math.log2(x) if log_x else x), s, t) for x, s, t in points if t > 0)
+    inb = [(x, s, t) for x, s, t in pts if abs(s/t - 0.5) <= band and 0 < s < t]
+    rates = [s/t for _, s, t in inb]
+    if len(inb) < min_pts or not rates or min(rates) >= 0.5 or max(rates) <= 0.5:
+        return strict_crossing(points, log_x=log_x, max_gap=max_gap)
+    s11 = s12 = s22 = r1 = r2 = 0.0
+    for x, s, t in inb:
+        y, v = _logit(s, t); w = 1.0/v
+        s11 += w; s12 += w*x; s22 += w*x*x; r1 += w*y; r2 += w*x*y
+    det = s11*s22 - s12*s12
+    if abs(det) < 1e-18:
+        return None, "degenerate band fit"
+    a = ( s22*r1 - s12*r2)/det
+    b = (-s12*r1 + s11*r2)/det
+    if abs(b) < 1e-9:
+        return None, "zero slope in band"
+    va, vb, cab = s22/det, s11/det, -s12/det
+    x50 = -a/b
+    var = va/b**2 + a*a*vb/b**4 + 2*(-1.0/b)*(a/b**2)*cab
+    se = math.sqrt(max(var, 0.0))
+    if log_x:
+        return (2**x50, (2**x50)*math.log(2)*se, len(inb)), None
+    return (x50, se, len(inb)), None

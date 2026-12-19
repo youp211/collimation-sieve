@@ -58,3 +58,26 @@ the instrument was checked rather than trusted.
     at maximum resolution while accepting coarser grids at large budget. That
     exclusion is what produced the spurious `A = n`. Rebased on the rate gap
     between the pair (max 0.45), which is scale-free.
+13. **Guards written for the global-fit era** — three in `analyze.py`, all
+    surviving an estimator change that invalidated them. The budget-crossing
+    section required >=3 budgets (`strict_crossing` needs only the straddling
+    pair, so a deliberate two-point deep run was refused outright). The
+    saturation flag was `informative < 3`, so any two-point run was marked
+    saturated and dropped. And `window_crossing` was still being called first
+    despite having been measured as a regression — the full scan read 18.73
+    against the two-point slice's 17.98, which is exactly its +0.55 bias.
+14. **Protocol defect: two-point deepening near an integer** — pass two was
+    specified as "bracket the pass-1 estimate with adjacent integers", but when
+    that estimate lands within its own SE of an integer, which pair brackets is
+    uncertain. Budgets 17 and 18 both measured below 0.5 at depth and returned
+    "0.5 not bracketed". Needs three points in that case.
+15. **Claimed SE scaling** — asserted 1/sqrt(seeds) when specifying the deep
+    pass. Measured 1.28x against a predicted 2.6x, because SE also depends on
+    the local slope at the bracketing pair.
+
+## Pattern
+
+All fifteen share one cause: the analysis was grown by targeted string
+replacement rather than read whole, so each estimator change left the guards
+around it carrying the previous version's assumptions. Every defect was found
+by running the thing and comparing against a reference, never by review.

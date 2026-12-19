@@ -83,6 +83,25 @@ for all three, over 6 saturated levels. At b=16, `log2 16 = 4` exactly, capacity
 becomes 24, rate jumps to 0.678. A reproducible exact zero is a deterministic
 boundary with no interpolation error -- a better anchor than a fitted crossing.
 
+### 7. First validated crossing, and the protocol
+
+n=28, L=10: **budget50 = 18.06 +- 0.09**. Three independent measurements agree
+within one SE (fine grid 17.951 +- 0.115 at 600 seeds; coarse scan 17.978 +-
+0.134 at 150; two-pass deep 18.060 +- 0.090 at 4,000 per budget). Deep against
+fine is z = 0.75.
+
+Protocol: coarse scan to locate, then put the remaining seeds on the integer
+budgets that bracket it. Widening the fit is worse -- measured bias +0.55
+(window) and +0.28 (band) against the reference, because the curve is not
+logistic. If the scan's estimate lands within its own SE of an integer b,
+deepen b-1, b and b+1; two points only when it sits cleanly between integers.
+
+Caveat: SE does not scale as 1/sqrt(seeds). A 6.7x rise in effective trials
+predicted 2.6x tightening and delivered 1.28x, because SE depends on the local
+slope at the bracketing pair. The fine grid bracketed 17->18 (rate gap 0.168),
+the deep run 18->19 (gap ~0.09) -- half the slope. Where the integer grid falls
+relative to the crossing is not controllable and sets a floor.
+
 ## Retired
 
 | Claim | Why it fell |
