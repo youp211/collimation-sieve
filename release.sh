@@ -11,6 +11,22 @@ set -uo pipefail
 VERSION="${1:-}"
 [ -n "$VERSION" ] || { echo "usage: $0 <version> [message]   |   $0 --upgrade" >&2; exit 2; }
 
+if [ "$VERSION" = "--next" ]; then
+  KIND="${2:-patch}"; shift 2 2>/dev/null || shift 1
+  LAST="$(git tag --list 'v[0-9]*' | sed 's/^v//' | sort -t. -k1,1n -k2,2n -k3,3n | tail -1)"
+  [ -n "$LAST" ] || { echo "no vN.N tags to count from" >&2; exit 1; }
+  MA="${LAST%%.*}"; REST="${LAST#*.}"; MI="${REST%%.*}"
+  case "$REST" in *.*) PA="${REST#*.}" ;; *) PA=0 ;; esac
+  case "$KIND" in
+    patch) VERSION="v$MA.$MI.$((PA+1))" ;;
+    minor) VERSION="v$MA.$((MI+1))" ;;
+    major) VERSION="v$((MA+1)).0" ;;
+    *) echo "FAILED: --next takes patch, minor or major (got '$KIND')" >&2; exit 2 ;;
+  esac
+  echo "latest v$LAST, $KIND -> $VERSION"
+  set -- "$VERSION" "${1:-}"
+fi
+
 if [ "$VERSION" = "--upgrade" ]; then
   command -v ots >/dev/null 2>&1 || { echo "ots not installed" >&2; exit 1; }
   found=0
