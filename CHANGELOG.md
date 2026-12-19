@@ -129,3 +129,20 @@ All three are the same error in different clothes: a pattern named before its
 mechanism was instrumented. The mechanism test that settled it took eight
 seconds and 48 cells, after roughly an hour spent on statistics that were
 individually correct.
+
+## 18. The working clone was shallow with no fetch refspec (2026-12-19)
+
+Claude's container clone had `--depth=1` and no `remote.origin.fetch`, so
+`origin/main` never existed locally and every `git fetch` was a silent no-op.
+Consequences, none of them visible until a push was rejected:
+
+- divergence from the remote went unnoticed until the user's own push failed
+- `analysis/closedform.py` and `analysis/budgetterm.py` were authored on the
+  user's machine and never entered the repo: the `git add` for them no-opped
+  in the container behind a `2>/dev/null`, so the strongest result in the
+  project rested for several hours on scripts that existed on one laptop
+- the user's accidental commit is what surfaced it
+
+Fixed by setting the refspec and `--unshallow`. The lesson matches 1-17: the
+failure was invisible because nothing checked, and a suppressed error stream
+hid the one signal there was.

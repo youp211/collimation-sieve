@@ -524,3 +524,52 @@ Real curves are kinked, so this residual applies to every real cell.
 
 The 1.15x inflation factor is retired. `analysis/remeasure.py` now quotes
 percentile intervals.
+
+## 16. The crossing bias is a grid artefact, and the grid cannot be refined
+
+Two predictions, fixed before running (analysis/biasprobe.py), both held.
+
+**BCa does not fix it.** The bias-correction term comes out at z0 = +0.010 --
+indistinguishable from zero. Resampling preserves the kink, so every bootstrap
+replicate carries the same bias, and the bootstrap cannot see a bias it also
+has. BCa coverage 0.843, no better than the plain percentile interval. No
+resampling-based correction can work here, which rules out the method that
+section 15 named as the remedy.
+
+**The bias is entirely grid spacing.** Shrinking the grid step on synthetic
+data, where fractional budgets are possible:
+
+    step 1.000   bias +0.0440
+    step 0.500   bias +0.0056
+    step 0.250   bias -0.0072
+    step 0.125   bias -0.0008
+
+It is not a property of the estimator. It is interpolation across a one-unit
+bracket that spans the kink.
+
+### The consequence is structural
+
+Real budgets are list sizes, hence integers. **The grid cannot be refined
+below step 1.** So on every real cell the crossing carries an irreducible
+**+0.044** bias, and neither a better interval nor a bias correction touches
+it. It is a systematic to be declared, not removed.
+
+Materiality, which is the saving grace:
+
+- Section 2 is unaffected. A +0.044 shift at b50 ~ 18 moves log2(b50) by
+  0.0035 and the L9-to-L10 difference by ~0.001, against a spread of +0.47.
+- The validated crossing is affected at the margin: 18.11 [18.01, 18.30]
+  should be read as pointing nearer 18.07 once the bias is subtracted.
+
+### What this settles about method
+
+Crossings were the instrument for the fitted laws, every one of which is now
+retired. The surviving Tier 1 results -- the closed form and the exact zeros --
+are integer-valued and need no interpolation at all, which is precisely why
+they have no free parameters and no bias term. The lesson is not that the
+estimator is bad; it is that a quantity which has to be interpolated off a
+coarse integer grid should not be the primary instrument when an exact
+integer quantity is available.
+
+Use crossings only where nothing exact exists, and quote them with the
+declared +0.044.

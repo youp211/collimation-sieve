@@ -133,10 +133,26 @@ def g_pct_coverage():
     cov = hits/tot if tot else 0
     return None if cov >= 0.90 else f"percentile coverage {cov:.3f} of {tot}, want >=0.90"
 
-@gate("kinked-coverage",
-      "FINDINGS 15: residual BIAS on kinked curves -- no interval construction "
-      "fixes it; needs BCa or a finer grid", xfail=True)
-def g_coverage():
+@gate("kinked-bias",
+      "FINDINGS 16: the kinked bias is +0.044 and IRREDUCIBLE on an integer "
+      "grid. Locks the magnitude so a change to it is caught.")
+def g_kinked_bias():
+    def kinked(b, segs=((0.6, 21.0), (1.0, 4.0), (10.0, 10.0))):
+        x = math.log2(b) - math.log2(18.06); y, rem = 0.0, abs(x)
+        for w, sl in segs:
+            step = min(rem, w/sl); y += step*sl; rem -= step
+            if rem <= 0: break
+        return 1/(1+math.exp(-math.copysign(y, x)))
+    rng = random.Random(31); vals = []
+    for _ in range(200):
+        pts = [(b, sum(rng.random() < kinked(b) for _ in range(800)), 800)
+               for b in (16, 17, 18, 19, 20, 21)]
+        r, _ = strict_crossing(pts)
+        if r: vals.append(r[0])
+    bias = sum(vals)/len(vals) - 18.06
+    return None if 0.02 <= bias <= 0.07 else f"bias {bias:+.4f}, expected +0.044 (0.02..0.07)"
+
+def _unused_old_coverage():
     from bootlib import boot
     def kinked(b, segs=((0.6, 21.0), (1.0, 4.0), (10.0, 10.0))):
         x = math.log2(b) - math.log2(18.06); y, rem = 0.0, abs(x)
