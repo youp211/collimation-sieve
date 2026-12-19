@@ -208,3 +208,43 @@ every split and budget tested.
 The mechanism suggests max sum(t) ~ (productive levels) x (bits per level),
 with productive levels ~ log2(Q) - c, hence Q ~ 2^(n / t_per_level + c).
 At n=20, b=18 this predicts ~223 queries against 256 observed. Untested.
+
+## 10. The query law: supported at n=32, over-predicts at n=36
+
+Feasibility needs no solve rates, so the minimum query count is cheap to
+locate: sweep L, take the smallest where max sum(t) >= n.
+
+    L_min = n / t_bar + c
+
+`t_bar` is the mean bits cleared per productive level, measured from the
+schedules themselves, NOT fitted -- only `c` is free. Fitted on n in
+{16,20,24,28}:
+
+    greedy   b=22  L_min = n/3.48 + 1.19     residuals within +-0.22
+    greedy   b=26  L_min = n/3.61 + 1.41     residuals within +-0.16
+    deferred b=22  L_min = n/3.47 + 2.15     residuals within +-0.23
+    deferred b=26  L_min = n/3.49 + 2.20     residuals within +-0.22
+
+greedy at b=18 fits worst (residuals +0.51, -0.66) -- the same budget where
+its schedule shows the overshoot pattern (0,0,3,5,0,...). Coherent, not noise.
+
+### Extrapolation, predictions frozen before the run
+
+Applying those fits to n=32 and n=36 (analysis/extrap.py):
+
+    n=32   4 of 4 exact hits
+    n=36   1 of 4; all three misses over-predict by exactly one level
+
+5 of 8 overall. The miss structure is one-directional -- the law never
+under-predicts -- so the functional form is slightly wrong rather than the
+law being wrong: something makes large n cheaper than linear-in-n implies.
+The obvious candidate is that `t_bar` drifts upward with n, since more levels
+let lists fill more completely, making n/t_bar(n) with a frozen t_bar
+overestimate. Untested; measuring t_bar at n=36 would settle it in seconds.
+
+### Cost comparison, now stated in queries
+
+Deferred needs strictly more queries than greedy at every (n, budget) tested
+-- typically exactly one level, i.e. 2x the queries. That is the price of its
+flat schedule, stated in the algorithm's own cost metric rather than as a
+solve-rate difference.
