@@ -106,3 +106,26 @@ construction and teach us nothing.
 
 Unlike 1-15 this was found by a gate rather than a targeted probe, which is
 the point of having one.
+
+## 17. Two framing errors in one session (2026-12-19)
+
+**Sign flip.** The deferred-carry result was described as a sign reversal
+between operating points. It is the boundary of a dead zone: deferred solved
+0 of 1000 at budgets 13-15. A dead region adjacent to an improved one looks
+like a reversal when read off a table by eye. Claude inherited this framing
+and repeated it back before checking.
+
+**Sweep design.** The fixed-L=8 n-sweep used a relative budget window of
+n-7..n+4, assuming the transition scales with n. It does not -- it depends on
+(n, L) jointly, because what matters is whether sum(t) can reach n in L
+levels. At n=24 the window sat on the rising limb and deferred was infeasible
+throughout, so the arm measured nothing. The two-stage locate-then-test
+protocol had been established one step earlier and was skipped.
+
+**Warm-up as waste.** The (0,0) prefix was called waste; it is necessary list
+growth and removing it costs capacity (FINDINGS 9).
+
+All three are the same error in different clothes: a pattern named before its
+mechanism was instrumented. The mechanism test that settled it took eight
+seconds and 48 cells, after roughly an hour spent on statistics that were
+individually correct.

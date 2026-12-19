@@ -160,3 +160,51 @@ the measured logit slopes, the real-data comparison is the better evidence.
 
 Note on tag ordering: v0.3 points at 41d2d76, which predates this entry. The
 snapshot it attests to carries 18.06 +- 0.09, now restated as +- 0.11.
+
+## 9. The floor is arithmetic, and the carry finding is mechanistically explained
+
+Solving requires the cleared bits to sum to n across the available levels.
+Instrumenting the per-level `t` schedule (analysis/mech.py) shows that
+"never solves" coincides with "max achievable sum(t) < n" in **48 of 48
+cells** across n=20 and n=24 -- no statistics required.
+
+    n=24 L=8   deferred ceiling 23, target 24  -> dead at every budget
+    n=20 L=8   deferred ceiling 18 at b<=15, 20 at b>=16
+               floor sits exactly where the ceiling crosses n
+
+This demotes finding 5 (deferred carry). Deferred refuses to overshoot, so
+its schedules are flat by construction -- it can never take a 5 where greedy
+can. Monotonicity is not emergent, it is what the rule does; and the lower
+ceiling is what the rule costs. Stated with the schedules visible, "deferred
+buys monotonicity and pays with a floor" is close to tautological. The
+statistics and the replication were sound; what they measured is arithmetic
+about a bookkeeping heuristic of ours, not a property of collimation sieves.
+
+Greedy's non-monotonicity (finding 7 / CHANGELOG 16) has the same
+explanation: mean sum(t) runs 19.79 / 19.56 / 19.87 at budgets 16 / 17 / 18,
+so the solve-rate dip tracks a dip in bit accumulation.
+
+### The warm-up hypothesis, refuted
+
+Every schedule begins (0, 0) because lists start at length 2 and collimation
+cannot begin until they reach budget size. This was initially called waste.
+It is not. Holding total queries fixed at 256 and trading leaf-count for
+leaf-length (analysis/warmup.py):
+
+    k=2   256 leaves  8 levels   n=20 b=18 greedy 0.877
+    k=4   128 leaves  7 levels                    0.837
+    k=8    64 leaves  6 levels                    0.073
+    k=16   32 leaves  5 levels                    0.000  (infeasible)
+
+Productive levels hold at ~6 across k=2..8; the growth levels sit on top of
+them rather than displacing them. Buying leaf-length removes levels
+one-for-one from the total and loses productive capacity. There is no free
+lunch in initialization: the binding constraint is total queries, which is
+the algorithm's own cost metric. At 256 queries n=28 is infeasible under
+every split and budget tested.
+
+### Open: the query law
+
+The mechanism suggests max sum(t) ~ (productive levels) x (bits per level),
+with productive levels ~ log2(Q) - c, hence Q ~ 2^(n / t_per_level + c).
+At n=20, b=18 this predicts ~223 queries against 256 observed. Untested.
