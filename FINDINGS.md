@@ -47,6 +47,42 @@ trading queries for budget costs total work.
   from one pair lets the pool go moduli-inconsistent while the code treats it
   as uniform.
 
+### 4. The solve curve has two regimes
+
+Monotone in budget but not logistic: measured local slopes of `logit(rate)`
+against `log2(budget)` run 21, then 4, then 10 across one transition. Below the
+transition the system is capacity-limited (steep); above it, lumpiness-limited
+(shallow plateau). The rate can *fall* as budget rises -- 0.900 at b=16 to
+0.787 at b=17 -- because `log2(16)` is exactly 4, so the carry is zero and the
+schedule is smooth, while b=17 dumps an extra bit into one level (3,5,1,4,4,3).
+Clearing 5 bits starves the next level, which then manages 1.
+
+Budget is therefore a confounded axis: it sets capacity and warm-up length at
+once. Mean warm-up levels move non-monotonically with budget -- 1.25 at b=8,
+peak 3.23 at b=10, 2.05 at b=16, 2.40 at b=17, flat 2.00 above b=25.
+
+### 5. Deferred carry is a real policy effect, sign depends on operating point
+
+Spending the carried bit only when survivors would still fill the budget
+smooths the schedule (variance 3.5 -> 2.5). n=20, L=8, 300 seeds:
+
+| budget | greedy | deferred | delta | z |
+| --- | --- | --- | --- | --- |
+| 15 | 0.533 | 0.000 | -0.533 | 14.8 |
+| 17 | 0.717 | 0.890 | +0.173 | 5.3 |
+| 19 | 0.803 | 0.953 | +0.150 | 5.6 |
+
+Worse on the 50% crossing, better at the 95% level (greedy needs b~21, deferred
+b~18). The first policy here with both a measurable effect and a mechanism.
+
+### 6. Deferred's capacity is a step function
+
+Deferred at b=13,14,15 returns exactly 0.000 over 900 seeds with max cleared
+bits = 18 at all three, against a target of 20. Derivable: `floor(log2 b) = 3`
+for all three, over 6 saturated levels. At b=16, `log2 16 = 4` exactly, capacity
+becomes 24, rate jumps to 0.678. A reproducible exact zero is a deterministic
+boundary with no interpolation error -- a better anchor than a fitted crossing.
+
 ## Retired
 
 | Claim | Why it fell |
@@ -56,8 +92,17 @@ trading queries for budget costs total work.
 | `T x M^4.6`, slope 0.78/level | Fitted to grid-biased crossings |
 | Memory floor at budget ~13 | Log-differences hold steady rather than decaying; no asymptote |
 | Variant difference at p ~ 0.00 | Stale bucketing mask plus non-atomic level |
+| `A = n` in `log2(b50) = A/L + B` | Coincidence at n=28 with its L=10 cell wrongly excluded; A/n is 1.29 at n=20 |
+| Product minimum near `L = sqrt(n)`, implying `2^(2 sqrt n)` | Extrapolated past the model's validity range; at n=20, L=6 solves 0.000 at every budget through 32 where the model predicted a crossing near 26 |
 
 ## Open
+
+The capacity model `log2(b50) = A/L + B` is the best local description found:
+residuals 0.03 to 0.07 in log2 units against 0.3 to 0.4 for every power law,
+with one fewer parameter. But it has two free parameters per n, no cross-n
+pattern resolvable from two values of n, and a measured validity boundary --
+holds for L >= 8 at n = 20, collapses below, because roughly three levels go to
+warm-up regardless of L.
 
 Fitting any exponent requires every `(n, levels)` cell measured on a grid fine
 enough to pass `strict_crossing` — a two-pass design, coarse scan to locate

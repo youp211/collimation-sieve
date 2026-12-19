@@ -52,3 +52,9 @@ the instrument was checked rather than trusted.
     seven-point window gives 18.498. The solve curve is not logistic, so extra
     points import model error. Superseded by `strict_crossing`, which refuses
     rather than fits.
+12. **Scale-dependent grid criterion** — `strict_crossing` bounded the
+    straddling pair by distance in `log2(budget)`. Adjacent integers span 0.138
+    at b=10 but 0.078 at b=18, so it silently refused small-budget cells already
+    at maximum resolution while accepting coarser grids at large budget. That
+    exclusion is what produced the spurious `A = n`. Rebased on the rate gap
+    between the pair (max 0.45), which is scale-free.
