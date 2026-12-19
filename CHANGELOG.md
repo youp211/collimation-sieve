@@ -81,3 +81,28 @@ All fifteen share one cause: the analysis was grown by targeted string
 replacement rather than read whole, so each estimator change left the guards
 around it carrying the previous version's assumptions. Every defect was found
 by running the thing and comparing against a reference, never by review.
+
+## 16. Understated standard errors (found 2026-12-19)
+
+The delta method propagates the binomial variance of the two bracketing
+points but ignores that *which pair brackets* is itself random. When the
+crossing sits near a grid point -- 18.06 beside 18 -- replicates bracket
+with different pairs, and that selection variance never enters the formula.
+
+Coverage study, 400 replicates per curve, nominal 0.95:
+
+    logistic              0.887    mean bias -0.004    SE low by ~1.24x
+    kinked (as measured)  0.845    mean bias +0.048    SE low by ~1.38x
+
+Near-zero bias with sub-nominal coverage can only mean the quoted SE is too
+small. Every SE reported before this entry is optimistic by roughly that
+factor. budget50 = 18.06 +- 0.09 restates as 18.06 +- 0.11; the three-way
+agreement survives (z 0.75 -> 0.60).
+
+Found by analysis/test_estimators.py -- the first reference this project has
+had. The fix is a bootstrap over the binomial draws, NOT an inflation factor:
+a factor calibrated from the coverage study would pass the coverage test by
+construction and teach us nothing.
+
+Unlike 1-15 this was found by a gate rather than a targeted probe, which is
+the point of having one.

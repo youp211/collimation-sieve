@@ -132,3 +132,31 @@ Upstream of that: the model's `2^(n/4)` scaling does not match the real sieve's
 `2^O(sqrt n)`. Closing that gap means rebuilding phase vectors as genuine
 label-set superpositions and validating against published CSIDH-512 figures
 (Peikert, eprint 2019/725). Until that is done, no result here transfers.
+
+## 8. Validation gate (known-failing)
+
+`analysis/test_estimators.py` draws synthetic binomial data from a known
+crossing and checks the estimators against it. Four tests: recovery, SE
+coverage, grid agreement, comparative bias. Exit code is nonzero while
+anything fails, so it works as a gate before any future claim.
+
+Current state: 2 of 4 pass.
+
+- recovery  PASS  (18.120 +- 0.042 against true 18.06; 18.131 +- 0.031 kinked)
+- coverage  FAIL  (0.887 and 0.845 against nominal 0.95 -- see CHANGELOG 16)
+- grid      PASS  (coarse grid correctly refused)
+- bias      not yet trustworthy, see below
+
+The coverage failure is recorded rather than fixed because the fix should
+land with its own verification; a gate that passes for the wrong reason is
+worse than one that fails honestly.
+
+Test 4 cannot yet be relied on. On the synthetic kinked curve `band` scores
+best (-0.003) and `strict` carries +0.041 -- the opposite of the real data,
+where band showed +0.28 against the validated reference. So the kink model
+does not reproduce the real pathology: the segment widths put the bend
+somewhere different relative to the grid. Until that is calibrated against
+the measured logit slopes, the real-data comparison is the better evidence.
+
+Note on tag ordering: v0.3 points at 41d2d76, which predates this entry. The
+snapshot it attests to carries 18.06 +- 0.09, now restated as +- 0.11.
