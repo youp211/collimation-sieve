@@ -29,7 +29,7 @@ carry an inline note rather than being moved or deleted.
 
 | Claim | Qualification |
 | --- | --- |
-| `budget50 = 18.06` at n=28, L=10 | SE is **+-0.11**, not the +-0.09 printed in section 7. Coverage is understated ~1.15x (section 14) and the bootstrap fix is NOT yet written (section 8). |
+| `budget50` at n=28, L=10 | **18.11 [18.01, 18.30]**, percentile. Three independent runs gave 18.06, 18.109, 18.266, all inside it. The symmetric +-SE form was the defect; see section 15. |
 | Time-memory product not conserved | Direction robust across every run. But the figures come from the windowed estimator, which section 7 measures as +0.55 biased. A slope-dependent bias does not cancel in an L9-L10 difference, so the magnitudes are suspect even though the sign is not. Re-measure with `strict_crossing` before quoting any number. |
 
 **Not established, and should not be cited**
@@ -470,3 +470,57 @@ claim only what it tests.
 **Missing gate.** Reproducing section 13 needs two independent full two-pass
 measurements of one real cell, compared against their own intervals. That is
 minutes of compute, not seconds, and belongs in a slow tier. It does not exist.
+
+## 15. It was never a scale problem. It was the interval's shape.
+
+The bootstrap was built to recover bracket-selection variance that the delta
+method was assumed to miss. It recovers none:
+
+    curve                 delta SE   boot SE   ratio
+    logistic                 0.097     0.093   0.957
+    kinked (as measured)     0.071     0.071   0.993
+
+600 replicates. So the hypothesis behind CHANGELOG 16 and section 13 -- that
+the frozen bracket hid variance -- is **wrong**. The magnitude was right all
+along, which is why no inflation factor worked: 1.24x, then 1.15x, both fitted
+to a defect that is not in the scale.
+
+What is wrong is the SHAPE. The sampling distribution of the crossing is
+skewed, because the bracket quantizes it, so a symmetric `+-1.96 SE` interval
+misses on both tails unevenly. Percentile intervals fix it:
+
+    curve                 delta    boot SE   boot percentile
+    logistic              0.895      0.897   **0.945**
+    kinked                0.830      0.832     0.873
+
+### Confirmed on the real cell
+
+Three independent two-pass measurements of `blind`, n=28, L=10, on disjoint
+seeds: **18.06**, **18.109**, **18.266**. The percentile interval from the
+newest run is **[18.007, 18.299]** -- asymmetric, -0.10/+0.19, and it contains
+all three.
+
+Section 13 is therefore resolved, and resolved against my reading of it. The
+measurements never conflicted. The intervals were the wrong shape, and a
+symmetric interval centred on any one of them excluded the others.
+
+### The residual, and its name
+
+On the kinked curve percentile coverage reaches only 0.873. That is not
+variance either -- it is the **+0.048 bias** already measured in section 8,
+about 0.68 SE, which drags coverage to roughly 0.88 regardless of how the
+interval is built. No interval construction fixes a biased estimator. The
+named remedy is a bias-corrected and accelerated (BCa) bootstrap, or a grid
+fine enough that the kink stops dominating the local slope. Neither is done.
+
+Real curves are kinked, so this residual applies to every real cell.
+
+### Restated
+
+    blind n=28 L=10   budget50 = 18.11  [18.01, 18.30]
+    c spread L9->L10  +0.47, direction certain; run-to-run dispersion in c is
+                      ~0.016, so quote +-0.015, never the +-0.007 the script
+                      prints from one run's percentiles
+
+The 1.15x inflation factor is retired. `analysis/remeasure.py` now quotes
+percentile intervals.

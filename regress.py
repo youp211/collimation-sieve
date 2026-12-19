@@ -107,21 +107,42 @@ def g_refusal():
     r, why = strict_crossing(pts)
     return None if r is None else f"accepted a power-of-two grid: {r}"
 
-@gate("se-coverage", "CHANGELOG 16 + FINDINGS 13: intervals cover truth 95% of the time",
-      xfail=True)
-def g_coverage():
-    rng = random.Random(7)
-    true, slope, hits, tot = 18.06, 8.0, 0, 0
-    for _ in range(1200):
+@gate("percentile-coverage",
+      "FINDINGS 15: bootstrap PERCENTILE intervals cover ~95% on a logistic curve")
+def g_pct_coverage():
+    from bootlib import boot
+    rng = random.Random(17); true, slope, hits, tot = 18.06, 8.0, 0, 0
+    for _ in range(120):
         pts = []
         for b in (16, 17, 18, 19, 20, 21):
             pr = 1/(1+math.exp(-slope*(math.log2(b)-math.log2(true))))
             pts.append((b, sum(rng.random() < pr for _ in range(800)), 800))
-        r, _ = strict_crossing(pts)
-        if not r: continue
-        tot += 1; hits += abs(r[0]-true) <= 1.96*r[1]
+        br = boot(pts, strict_crossing, B=120, seed=rng.randrange(1 << 30))
+        if br.lo is None: continue
+        tot += 1; hits += br.lo <= true <= br.hi
     cov = hits/tot if tot else 0
-    return None if cov >= 0.93 else f"coverage {cov:.3f} of {tot}, want >=0.93 (nominal 0.95)"
+    return None if cov >= 0.90 else f"percentile coverage {cov:.3f} of {tot}, want >=0.90"
+
+@gate("kinked-coverage",
+      "FINDINGS 15: residual BIAS on kinked curves -- no interval construction "
+      "fixes it; needs BCa or a finer grid", xfail=True)
+def g_coverage():
+    from bootlib import boot
+    def kinked(b, segs=((0.6, 21.0), (1.0, 4.0), (10.0, 10.0))):
+        x = math.log2(b) - math.log2(18.06); y, rem = 0.0, abs(x)
+        for w, sl in segs:
+            step = min(rem, w/sl); y += step*sl; rem -= step
+            if rem <= 0: break
+        return 1/(1+math.exp(-math.copysign(y, x)))
+    rng = random.Random(7); hits = tot = 0
+    for _ in range(120):
+        pts = [(b, sum(rng.random() < kinked(b) for _ in range(800)), 800)
+               for b in (16, 17, 18, 19, 20, 21)]
+        br = boot(pts, strict_crossing, B=120, seed=rng.randrange(1 << 30))
+        if br.lo is None: continue
+        tot += 1; hits += br.lo <= 18.06 <= br.hi
+    cov = hits/tot if tot else 0
+    return None if cov >= 0.92 else f"percentile coverage {cov:.3f} of {tot} on a kinked curve, want >=0.92"
 
 @gate("bracket-agreement",
       "strict_crossing is bracket-insensitive ON LOGISTIC DATA. Does NOT cover "

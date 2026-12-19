@@ -19,8 +19,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE); sys.path.insert(0, os.path.join(HERE, "..", "src"))
 from sweep3 import trial
 from fitlib import strict_crossing
+from bootlib import boot
 
-SE_INFLATION = 1.15   # measured at 1200 replicates; the earlier 1.24 came from one 400-rep run
+BOOT_B = 250   # percentile intervals; the inflation factor is retired (FINDINGS 15)
 WINDOWS = {9: (20, 24, 28, 32, 36), 10: (14, 16, 18, 20, 22, 24)}
 
 def run(jobs, procs):
@@ -78,8 +79,8 @@ def main():
           f"{ {k: v for k, v in brackets.items()} }", flush=True)
     deep = tally(run(jobs, a.procs))
 
-    print(f"\n{'variant':>8}{'L':>4}{'b50':>9}{'SE':>8}{'SE*1.24':>9}"
-          f"{'c':>9}{'SE(c)':>8}{'':>3}{'status'}")
+    print(f"\n{'variant':>8}{'L':>4}{'b50':>9}{'2.5%':>9}{'97.5%':>9}"
+          f"{'c':>9}{'c lo':>9}{'c hi':>9}{'':>3}{'status'}")
     out = []
     for (v, L) in sorted(brackets):
         pts = [(b, deep[(v, L, b)][0], deep[(v, L, b)][1])
@@ -90,12 +91,17 @@ def main():
                   f"   REFUSED: {why}")
             out.append((v, L, None, None, None, None, why)); continue
         b50, se, _ = res
-        se_i = se * SE_INFLATION
+        br = boot(pts, strict_crossing, B=BOOT_B, seed=hash((v, L)) & 0xffff)
+        if br.lo is None:
+            print(f"{v:>8}{L:>4}{b50:>9.3f}{'--':>9}{'--':>9}"
+                  f"{'--':>9}{'--':>9}{'--':>9}   bootstrap degenerate")
+            out.append((v, L, None, None, None, None, "bootstrap degenerate")); continue
         c = L + math.log2(b50) - a.n/4
-        se_c = se_i / (b50 * math.log(2))
-        print(f"{v:>8}{L:>4}{b50:>9.3f}{se:>8.3f}{se_i:>9.3f}"
-              f"{c:>9.3f}{se_c:>8.3f}   ok")
-        out.append((v, L, b50, se, se_i, c, se_c))
+        c_lo = L + math.log2(br.lo) - a.n/4
+        c_hi = L + math.log2(br.hi) - a.n/4
+        print(f"{v:>8}{L:>4}{b50:>9.3f}{br.lo:>9.3f}{br.hi:>9.3f}"
+              f"{c:>9.3f}{c_lo:>9.3f}{c_hi:>9.3f}   ok")
+        out.append((v, L, b50, br.lo, br.hi, c, (c_hi - c_lo) / 3.92))
 
     print(f"\n{'variant':>8}  c spread across levels")
     for v in VR:
