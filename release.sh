@@ -9,7 +9,25 @@
 set -uo pipefail
 
 VERSION="${1:-}"
-[ -n "$VERSION" ] || { echo "usage: $0 <version> [message]" >&2; exit 2; }
+[ -n "$VERSION" ] || { echo "usage: $0 <version> [message]   |   $0 --upgrade" >&2; exit 2; }
+
+if [ "$VERSION" = "--upgrade" ]; then
+  command -v ots >/dev/null 2>&1 || { echo "ots not installed" >&2; exit 1; }
+  found=0
+  for f in timestamps/*.ots .tag-*.ots; do
+    [ -e "$f" ] || continue
+    found=1; echo "== $f"; ots upgrade "$f" 2>&1 | sed 's/^/   /'
+  done
+  [ "$found" = 1 ] || { echo "no receipts found"; exit 1; }
+  echo
+  echo "Upgraded receipts are staged; commit them so the proof is in the repo."
+  git add timestamps/*.ots .tag-*.ots 2>/dev/null
+  exit 0
+fi
+case "$VERSION" in
+  v[0-9]*.[0-9]*) : ;;
+  *) echo "FAILED: version must look like v1.2 or v1.2.3 (got '$VERSION')" >&2; exit 2 ;;
+esac
 MESSAGE="${2:-$(git log -1 --pretty=%s)}"
 LOG="PROVENANCE.tsv"
 
@@ -51,9 +69,17 @@ echo "  on remote"
 
 step "timestamp"
 TS="none"
+mkdir -p timestamps
 if command -v ots >/dev/null 2>&1; then
-  git cat-file tag "$VERSION" > ".tag-$VERSION"
-  if ots stamp ".tag-$VERSION"; then TS="ots:.tag-$VERSION.ots"; echo "  stamped (upgrade later with: ots upgrade $TS)"
+  git cat-file tag "$VERSION" > "timestamps/$VERSION.tag"
+  if ots stamp "timestamps/$VERSION.tag"; then
+    TS="timestamps/$VERSION.tag.ots"
+    echo "  stamped -> $TS"
+    # the receipt is the only proof the timestamp exists; track it
+    git add "timestamps/$VERSION.tag" "$TS" PROVENANCE.tsv 2>/dev/null
+    echo "  receipt staged. Commit and push it, or the timestamp lives only here."
+    echo "  a fresh stamp is PENDING until a Bitcoin block confirms:"
+    echo "    ./release.sh --upgrade    # in a few hours, then commit again"
   else echo "  ots stamp failed; tag is signed but not timestamped"; fi
 else
   echo "  ots not installed -- signed but NOT timestamped."
