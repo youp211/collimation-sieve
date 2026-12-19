@@ -248,3 +248,34 @@ Deferred needs strictly more queries than greedy at every (n, budget) tested
 -- typically exactly one level, i.e. 2x the queries. That is the price of its
 flat schedule, stated in the algorithm's own cost metric rather than as a
 solve-rate difference.
+
+## 11. t_bar drifts with n, and the law is partly definitional
+
+The n=36 over-prediction is explained. `t_bar` is not constant: across
+n = 20, 28, 36 it rises by 0.25-0.38, and re-predicting n=36 with `t_bar`
+measured at the L actually used turns all four misses into exact hits
+(4 of 4).
+
+But two things undercut that as a success.
+
+**The mechanism was backwards.** The hypothesis was that more levels let
+lists fill more completely, so `t_bar` would rise with L. It falls with L
+(mean by L: 3.594, 3.531, 3.433 for greedy b=22) and rises with n (3.391,
+3.523, 3.644). The drift is driven by n, not L.
+
+**And the L-direction is close to an identity.** A successful run has
+sum(t) = n spread over the productive levels, so t_bar ~ n / productive
+levels. More levels therefore means fewer bits each, by arithmetic rather
+than by anything about the algorithm. That makes L_min = n/t_bar + c partly
+a restatement of "total levels = productive levels + growth levels", and
+part of the fit quality in finding 10 is identity rather than content.
+
+**The fix is not predictive.** Using `t_bar` measured at n=36 to predict
+n=36 is no longer extrapolation; it imports information from the target
+cell. Restoring predictive power requires modelling `t_bar(n, L, budget)`
+on its own, which is not done.
+
+What survives as non-trivial: `t_bar` is CAPPED near 3.2-3.9 across every
+cell measured, and the cap should come from the budget, since t per level
+cannot exceed log2(product/budget). A law resting on that cap rather than
+on a fitted t_bar would be predictive. Finding the right form is open.
