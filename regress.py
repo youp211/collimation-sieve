@@ -76,17 +76,27 @@ def g_feasible():
             if dead != (ceiling < n): return f"{mode} n={n} b={b}: dead={dead} ceiling={ceiling} n={n}"
     return None
 
+def _ceiling(job):
+    """Pool worker: max sum(t) over seeds for one (n, budget, levels) cell."""
+    n, b, L = job
+    return (n, b, L, max(schedule("deferred", n, b, L, 4000+s)[1] for s in range(30)))
+
 @gate("closed-form", "FINDINGS 12: L_min = ceil(n/floor(log2 b)) + growth, deferred exact")
 def g_closed():
     GROWTH = {"greedy": 2, "deferred": 3}
-    bad = []
+    cells = {}
+    jobs = []
     for n in (20, 28, 36):
         for b in (22, 26, 48):
-            tpl = int(math.log2(b))
-            p = -(-n // tpl) + GROWTH["deferred"]
-            below = max(schedule("deferred", n, b, p-1, 4000+s)[1] for s in range(30))
-            at    = max(schedule("deferred", n, b, p,   4000+s)[1] for s in range(30))
-            if not (below < n <= at): bad.append((n, b, p, below, at))
+            p = -(-n // int(math.log2(b))) + GROWTH["deferred"]
+            cells[(n, b)] = p
+            jobs += [(n, b, p-1), (n, b, p)]
+    with Pool(min(cpu_count(), len(jobs))) as pool:
+        got = {(n, b, L): mx for n, b, L, mx in pool.map(_ceiling, jobs)}
+    bad = []
+    for (n, b), p in cells.items():
+        below, at = got[(n, b, p-1)], got[(n, b, p)]
+        if not (below < n <= at): bad.append((n, b, p, below, at))
     # 29/30 in the full grid, so allow at most one miss across these 9 spot cells
     return f"{len(bad)} cells off: {bad}" if len(bad) > 1 else None
 
