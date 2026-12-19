@@ -2,7 +2,60 @@
 
 All results are about the simulator in `src/`, which is **not** a faithful
 model of Kuperberg's collimation sieve (see README scope note). Figures are
-from runs on 2026-12-19 totalling roughly 500,000 trials.
+from runs on 2026-12-19 totalling roughly 800,000 trials.
+
+## Strength of evidence, reviewed 2026-12-19
+
+Reviewed against what was measured, not against what was claimed when it was
+measured. Sections below are kept in their original order; demoted claims
+carry an inline note rather than being moved or deleted.
+
+**Tier 1 — zero free parameters, mechanism instrumented**
+
+| Claim | Basis | Section |
+| --- | --- | --- |
+| `L_min = ceil(n / floor(log2 budget)) + growth`, and deferred attains it exactly | 29 of 30 cells, n 16-36, bits/level 4, 5 and 6 | 12 |
+| Infeasible exactly when max `sum(t) < n` | 48 of 48 cells, two problem sizes | 9 |
+
+**Tier 2 — measured, bounded, mechanism known**
+
+| Claim | Basis | Section |
+| --- | --- | --- |
+| Policy variants indistinguishable | ~500k trials, Bonferroni p=1.00, under-dispersed, bounded under 0.04 levels | 1 |
+| Carry must accumulate; levels must be atomic | Each verified by the defect it caused and the fix that removed it | 3 |
+| Greedy is non-monotonic in budget, deferred is not | Out-of-sample replication at 5,000 seeds/cell; deferred's decrease bounded under 0.0017 | 16 (CHANGELOG) |
+
+**Tier 3 — stands, but restated or qualified**
+
+| Claim | Qualification |
+| --- | --- |
+| `budget50 = 18.06` at n=28, L=10 | SE is **+-0.11**, not the +-0.09 printed in section 7. Coverage is understated ~1.24x and the bootstrap fix is NOT yet written (section 8). |
+| Time-memory product not conserved | Direction robust across every run. But the figures come from the windowed estimator, which section 7 measures as +0.55 biased. A slope-dependent bias does not cancel in an L9-L10 difference, so the magnitudes are suspect even though the sign is not. Re-measure with `strict_crossing` before quoting any number. |
+
+**Not established, and should not be cited**
+
+- Anything in Retired below.
+- Sections 5 and 6 as originally worded (see their inline notes).
+- The query law in the form `L_min = n/t_bar + c` (sections 10, 11) -- superseded by 12, and partly an arithmetic identity.
+- Any claim about collimation sieves, CSIDH or isogeny cryptography. Every result here is about this simulator.
+
+## Provenance
+
+Commits, as recorded by git:
+
+| Commit | Recorded | Contents |
+| --- | --- | --- |
+| `41d2d76` | 2026-12-19 10:06 | first validated crossing |
+| `d884ab3` | 2026-12-19 10:51 | validation suite; SEs understated |
+| `955b4ec` | 2026-12-19 17:46 | floor is arithmetic, 48/48 |
+| `a0d3ee5` | 2026-12-19 17:53 | query law, slope measured |
+| `9fba4e5` | 2026-12-19 17:55 | t_bar drift; law partly definitional |
+| `16b815a` | 2026-12-19 18:05 | closed form, 29/30, zero parameters |
+
+**Gap in the record.** Tags `v0.3` and `v0.4` both point at `41d2d76`. Every
+result in Tier 1 -- the strongest evidence in the project -- is committed but
+**neither tagged nor timestamped**. Signing a tag over `16b815a` is the
+outstanding provenance action.
 
 ## Established
 
@@ -63,6 +116,10 @@ peak 3.23 at b=10, 2.05 at b=16, 2.40 at b=17, flat 2.00 above b=25.
 
 ### 5. Deferred carry is a real policy effect, sign depends on operating point
 
+> **Demoted (2026-12-19).** There is no sign flip. The apparent reversal is
+> the edge of a dead zone: deferred solves 0.000 below its floor. See 9, and
+> 12 for the inversion -- deferred is optimal in levels, not merely different.
+
 Spending the carried bit only when survivors would still fill the budget
 smooths the schedule (variance 3.5 -> 2.5). n=20, L=8, 300 seeds:
 
@@ -77,6 +134,12 @@ b~18). The first policy here with both a measurable effect and a mechanism.
 
 ### 6. Deferred's capacity is a step function
 
+> **Superseded (2026-12-19) by section 12, which it anticipated.** The
+> reasoning here -- `floor(log2 b)` bits over the saturated levels -- is the
+> closed form, found this morning and then rediscovered the long way via two
+> fitted laws that were abandoned. Worth remembering as an argument for
+> following a mechanism when it first appears.
+
 Deferred at b=13,14,15 returns exactly 0.000 over 900 seeds with max cleared
 bits = 18 at all three, against a target of 20. Derivable: `floor(log2 b) = 3`
 for all three, over 6 saturated levels. At b=16, `log2 16 = 4` exactly, capacity
@@ -85,7 +148,8 @@ boundary with no interpolation error -- a better anchor than a fitted crossing.
 
 ### 7. First validated crossing, and the protocol
 
-n=28, L=10: **budget50 = 18.06 +- 0.09**. Three independent measurements agree
+n=28, L=10: **budget50 = 18.06 +- 0.11** (printed +-0.09 before the
+coverage study of CHANGELOG 16 corrected it). Three independent measurements agree
 within one SE (fine grid 17.951 +- 0.115 at 600 seeds; coarse scan 17.978 +-
 0.134 at 150; two-pass deep 18.060 +- 0.090 at 4,000 per budget). Deep against
 fine is z = 0.75.
