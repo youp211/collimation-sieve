@@ -11,12 +11,25 @@ cryptography. It is a learning artifact plus a reusable measurement harness.
 
 | Path | What it is |
 | --- | --- |
-| `src/csieve2.py` | Minimal simulator. Phase vectors as label sets, collimation by measured low-bit bucket, carried fractional bit accounting. |
-| `src/sweep3.py` | Parameter sweep. Multiprocess, resumable, atomic levels. Policy variants plug in as schedule functions. |
-| `analysis/analyze.py` | Variant comparison with Bonferroni correction and dispersion checks; interpolated 50% crossings on both axes. |
+| `src/sieve_modes.py` | **The production simulator.** Both collimation rules (`mask`, `interval`), the bitwise-decomposed `mask_fast`, arity, and both carry policies. Everything else imports `trial()` from here. |
+| `src/csieve2.py` | The earlier minimal simulator, kept as the record of what v2 measured. Superseded by `sieve_modes.py`. |
+| `src/sweep3.py` | Parameter sweep. Multiprocess, resumable, atomic levels. |
+| `bench/benchmark.py` | Golden-trace benchmark: 12 traces, 80 levels, byte-identical behaviour. Catches any change that touches the RNG stream. `--record` re-baselines. |
+| `regress.py` | Ten property gates (determinism, bit accounting, feasibility, closed form, estimator recovery, grid refusal, coverage, bias, bracket agreement). |
+| `analysis/sensitivity.py` | Re-measures a named cell at a stated seed count, recording the seed count and seed base with every row. |
+| `analysis/disttest.py` | Distributional equivalence for modes the benchmark cannot certify. Carries a control arm and a canary arm that must fire. |
+| `analysis/trace.py` | Level-by-level tracer, both rules, one seed. |
+| `analysis/analyze.py` | Variant comparison with Bonferroni correction and dispersion checks. |
 | `analysis/fitlib.py` | Crossing estimators. `strict_crossing` refuses an inadequate grid rather than returning a biased number. |
 | `analysis/gridtest.py` | Grid-sensitivity harness: same seeds, two budget grids, measures the disagreement. |
-| `analysis/lawfit.py` | Candidate-law fitting against measured crossings. |
+| `analysis/test_estimators.py` | Validation gate against synthetic data whose true crossing is known by construction. |
+| `remote/dst_cells.py` | Cell classifier for dst. Imports `sieve_modes` from its own directory rather than embedding a copy. |
+| `remote/dst_cells.py --loss` | Per-level loss profile, the cheap measurement the L_min predictor is built from: 300 seeds, no rare event. |
+| `remote/dst_cells.py --sweep` | Runs several carry policies in turn on the same cells, each with the full process count. |
+| `remote/dst_run.py` | Earlier standalone runner for dst. Embeds its own simulator copy, verified behaviourally identical. |
+
+The remaining files in `analysis/` are single-question probes kept for
+provenance; each is named in the `FINDINGS.md` section that used it.
 
 See `FINDINGS.md` for results and `CHANGELOG.md` for the defect history, which
 is the part that makes the rest legible.
@@ -45,9 +58,31 @@ python3 src/sweep3.py --out gB.csv --variants blind --seeds 600 \
 python3 analysis/gridtest.py gA.csv gB.csv
 ```
 
-## The one methodological lesson
+## Three methodological lessons
 
-The solve-rate curve is monotone in budget but **not logistic** in
+The newest one first, because it decided the most: **when a quantity cannot be
+measured where it matters, change the axis rather than buying more of the
+measurement.** Predicting L_min at n=257 is hopeless on the depth axis -- cost
+grows as 2^p while the lever arm on the loss rate grows as ln(p), so 3,400 hours
+of compute halves the remaining extrapolation. Raising the budget instead moves
+the operating depth from p~51 to p~16, inside the measured range, and moves the
+loss rate into a regime where its exact value stops mattering because it decays
+toward zero rather than growing. The same prediction that spans a full level on
+one axis spans half a level on the other. See FINDINGS 34 and 35.
+
+Next: **instrument the mechanism before fitting anything to its outcome.** Solving here turns out to
+satisfy an exact identity, `deficit = loss + carry_final - spare`, with a
+maximum residual of 0.000. Before that was measured, the same question had
+produced a fitted boundary with a threshold constant, two failed normalisations
+of that threshold, and an independence convolution that compressed every
+predicted rate toward the middle. All three were attempts to predict an outcome
+whose components had not yet been measured. None survived; the identity needed
+no parameters at all. `CHANGELOG.md` 26 records a related failure worth naming
+separately: a hypothesis that scored 5 of 8 while resting on a quantity that was
+identically zero, so it could not have discriminated anything.
+
+And the first, which still catches people: the solve-rate curve is monotone in
+budget but **not logistic** in
 `log2(budget)`: measured local slopes of `logit(rate)` run 21 -> 4 -> 10 across
 a single transition. Any straight-line fit across a wide span is therefore
 misspecified and grid-biased. Using *more* points makes it worse, not better.

@@ -630,3 +630,1266 @@ Upstream of that: the model's `2^(n/4)` scaling does not match the real sieve's
 `2^O(sqrt n)`. Closing that gap means rebuilding phase vectors as genuine
 label-set superpositions and validating against published CSIDH-512 figures
 (Peikert, eprint 2019/725). Until that is done, no result here transfers.
+
+### 17. The two collimation rules are NOT equivalent
+
+First reported as equivalent at arity 2 from 120 seeds. Re-measured at 1,000
+seeds on the 10 informative cells only -- 30 of 40 were saturated at 1.000 and
+carried nothing -- with Bonferroni across the tests:
+
+    n=20 b=16 L=8 deferred   mask 0.714  interval 0.604  delta -0.110  |z| 5.19
+    n=24 b=16 L=9 deferred   mask 0.284  interval 0.195  delta -0.089  |z| 4.66
+
+Two of ten cells differ after correction, both favouring mask. The honest
+bound is that any true difference is under 0.154 -- a weak bound, not
+equivalence.
+
+A single traced run (analysis/trace.py) then showed the mechanism, which the
+aggregates could not: the two rules diverge at level 4 or 5 in EVERY cell,
+including the ones whose solve rates agreed. The channel is `minlen` -- at
+level 5 of n=20 b=16, mask leaves 10 survivors where interval leaves 14.
+Survivor count feeds product, which feeds want, which feeds t and the carry,
+and from there the runs are on different trajectories.
+
+So the earlier explanation ("they diverge only at budget 16, where the carry
+is identically zero") was also wrong: the trace shows the carry at b=16 running
+0.00, 0.17, 0.81, 1.63. Divergence is universal; whether it changes the outcome
+is cell-dependent.
+
+### 18. Constants read off the schedules, not inverted from L_min
+
+Reading the per-level `t` directly, n=40, arity 2, deferred, 24 seeds a budget:
+
+    budget  log2 b  floor  growth  mean t  modal t  eff/floor
+        16    4.00      4    2.00    3.22        4      0.804
+        18    4.17      4    2.00    3.10        4      0.775
+        24    4.58      4    2.00    3.47        4      0.868
+        32    5.00      5    2.00    3.76        5      0.752
+        48    5.58      5    2.00    4.44        5      0.889
+        64    6.00      6    2.00    4.47        6      0.745
+        96    6.58      6    2.00    5.00        6      0.833
+       128    7.00      7    2.00    5.51        7      0.787
+
+Three things, two of which correct earlier claims:
+
+- **growth is exactly 2 at every budget**, not budget-dependent and not 3. The
+  extra level in the closed form is the PARTIAL FINAL level, not growth.
+- **modal t is exactly floor(log2 budget) at every budget.** The nominal rate
+  is correct as the mode; only the mean sits below it.
+- **the efficiency ratio is not monotonic in budget -- it tracks
+  frac(log2 budget).** Sorted by fraction: 0.58 (budgets 24, 48, 96) gives the
+  three highest ratios, 0.868/0.889/0.833; integer log2 (16, 32, 64, 128) gives
+  the lowest, 0.745-0.804. That is the carry mechanism: a larger fractional
+  part accumulates faster and grants more bonus bits, pulling the mean toward
+  the mode. At integer log2 the carry never fires and nothing offsets the tail
+  of 1s and 2s.
+
+At the high-ratio budgets the gap is about one sub-nominal level per run:
+budget 48 is `2:24 4:48 5:144` over 24 seeds x 9 productive levels, so
+(P-1)/P ~ 0.89, matching the measured ratio.
+
+Thin: 24 seeds, one n, one L per budget. Budget 48 showing only three distinct
+t values across 216 levels is clean enough to want confirming.
+
+**Consequence for modelling.** The constant varies WITH STRUCTURE, as a
+function of frac(log2 b), not as noise about 0.8. Fitting a scale factor per
+point would reproduce the numbers and erase the structure. Auto-scaling is
+right for choosing where a search starts, and wrong inside a law: a model that
+adapts at every point interpolates its own data and stops being falsifiable.
+
+### 19. The scale curve: linear to n=64, unresolved at 72
+
+Fixed budget 64 so the whole sweep is one curve (analysis/scalecurve.py):
+
+    n      16  24  32  40  48  56  64
+    L_min   6   7   9  10  12  13  15     +1,+2 alternating per 8 bits of n
+
+`L_min = floor(3n/16) + 3` fits all seven points exactly. It is a two-parameter
+FIT, not a law: 3/16 is not derived from anything, and floor(log2 64) would say
+1/6. That is a step down in evidential status from the zero-parameter closed
+form of section 12.
+
+No bend. Raising the budget changes the slope -- n/4+3 at budget 18, 3n/16+3 at
+64 -- and not the shape. Both are straight lines, i.e. exponential with a small
+constant, not subexponential.
+
+Against a sqrt(n) shape anchored at the same right-hand point, ours is FLATTER
+through the measured range and crosses it. Extrapolated to n=257 (CSIDH-512):
+ours ~2^51 queries, the sqrt(n) shape ~2^30, Peikert's published figure 2^15.7.
+Three regimes, indistinguishable at n <= 64. Every measurement in this project
+has been taken inside a window that cannot discriminate between them.
+
+**n=72 resolved on dst (i7-14700K, 28 procs):** L_min = 16, which is
+floor(3*72/16) + 3 = 13 + 3. The fit now holds at eight consecutive points,
+16 through 72, with no bend anywhere.
+
+    L=15   3,600 seeds   0 solves   ceiling frozen at 67 from seed 200 onward
+                                    -> rate < 8.3e-4 at 95%, a hard cap
+    L=16     200 seeds   2 solves   rate ~1.0e-2
+
+The ceiling jump from L=15 to L=16 is 67 -> >=72, at least 5 bits, consistent
+with the ~5.33 effective bits per level of section 18.
+
+**Undersampling, for the third time.** L=16 had been read as "ceiling 71, one
+short" from 24 seeds, and called marginal. A 1% rate yields an expected 0.24
+successes in 24 draws, so 24 seeds cannot distinguish 1% from 0%. The same
+error occurred at n=36 (8 and 32 seeds showed 35, 128 showed 36) and again when
+the first scaleout sweep read n=40's ceiling as 37. A sample maximum from a few
+dozen draws is not evidence of a ceiling; a frozen maximum over thousands is,
+which is what distinguished L=15 from L=16 here.
+
+### 20. Arity, and why its gain mostly cancels
+
+Bits per level scale as (r-1), since vectors sit at the budget so
+product = budget^r. Measured growth drops from 2 to 1 as arity rises, which was
+not predicted -- the first tensor is 2^r, so at r=4 it reaches 16 immediately
+and the warm-up nearly vanishes.
+
+    r   bits/lvl   L_min (n=24 b=22)   queries r^L   ms/trial
+    2       4             9               512          7.0
+    3       8             5               243         18.6
+    4      12             3                64         71.9
+
+Queries fall eightfold; time per trial rises tenfold. In this regime the trade
+is close to a wash. It may pay at larger L, where the L^(r-1) classical term is
+weighed against a much bigger query count, but that is a claim about a regime
+we have not reached.
+
+Both collimation rules give identical query cost at every measured n, so
+mask-versus-interval was never going to turn on cost.
+
+### 21. The golden-trace benchmark
+
+`bench/benchmark.py` pins BEHAVIOUR: the exact level-by-level trace of 12 runs
+spanning solving, dead, divergent, arity-3 and arity-4 cells, both modes. 80
+levels, under a second, `--record` to re-baseline.
+
+The gates in `regress.py` check PROPERTIES, and every one of them passed while
+two headline claims were wrong -- a property test cannot see a changed
+execution path that still satisfies the property.
+
+Validated against four perturbations: removing the bucket size-weighting (147
+differences), an off-by-one in the interval range (99), masking t+1 bits (120).
+The fourth, `<` to `<=` in the deferred threshold, produced zero differences --
+honestly negative, since that branch only fires when product/2^t equals the
+budget exactly, which never occurs in the pinned cells. Recorded as a coverage
+gap rather than claimed as coverage.
+
+Limitation: it pins behaviour to this Python's `random` module. `choices` and
+`sample` are implementation details, so an upgrade can require deliberate
+re-baselining. The golden file carries the version it was made with.
+
+### 22. The mask rule is bitwise-decomposable; the interval rule is not
+
+Five identities, each checked numerically rather than argued:
+
+| # | claim | mismatches |
+|---|-------|-----------|
+| 1 | `(s - chosen) >> t == s >> t` for survivors | 0 / 200,000 |
+| 2 | `s - chosen*S == s & (S-1)` for survivors | 0 / 200,000 |
+| 3 | `((a+b) & (M-1)) & mask == ((a&mask)+(b&mask)) & mask` | 0 / 200,000 |
+| 4 | interval key recoverable from high bits alone | **24,470 / 50,000** |
+| 5 | uniform element draw == size-weighted bucket draw | max abs dP 0.0004 (SE 0.0008) |
+
+Identity 3 is the structural one. The low `t` bits of a sum depend only on the
+low `t` bits of the addends, because carries propagate upward only. So bucket
+membership can be decided on `t`-bit integers and the full n-bit sum computed
+for survivors alone.
+
+Identity 4 is why this is mask-only, and it fails *by construction*: the
+interval key is `s // S`, the HIGH bits, which do depend on carries out of the
+low bits. There is no corresponding decomposition for Peikert's rule. Any
+speed-up from this line of work widens the gap between the two modes' running
+costs without touching their statistics -- a reason to keep both measured
+separately rather than picking one on speed.
+
+Identity 5 licenses choosing the bucket BEFORE enumerating buckets: drawing a
+uniform element of the m^2 product and taking its bucket gives
+`P(k) = |k| / m^2`, exactly what `rng.choices(keys, weights=sizes)` gives.
+
+**Ablation at the collimate level** (n varied, m=64, t=6):
+
+```
+     n   A current  B pick+low  C pick+full    B/C    A/B
+    40      348us       159us        177us    0.89   2.19
+    72      321us       151us        196us    0.77   2.13
+   256      339us       153us        199us    0.77   2.21
+```
+
+Choosing the bucket first is the large effect: 2.2x, flat in n. Identity 3 adds
+a further 1.3x, and that part does grow with n (0.89 at n=40, 0.75 by n=96),
+saturating once the bignum is wide enough that comparison dominates. Column B
+is flat at ~151us from n=72 to n=256.
+
+**End-to-end, whole trials** -- the figure that actually matters:
+
+```
+             cell      mask  mask_fast  speedup
+  n=20 b=18 L= 8     2.0ms      1.4ms     1.44x
+  n=32 b=64 L= 9    22.7ms     11.7ms     1.94x
+  n=40 b=64 L=10    44.8ms     24.3ms     1.84x
+  n=48 b=64 L=12   182.3ms    101.4ms     1.80x
+```
+
+1.8-1.9x at n >= 32, not the 2.9x measured at the collimate level: `trial()`
+carries costs the decomposition does not touch. The collimate-level number was
+an honest measurement of the wrong scope.
+
+**The relabel identities (1 and 2) are exact but worth nothing in speed** --
+measured 0.97x and 1.01x, inside noise. They run over the chosen bucket only
+(~budget elements), not the m^2 being bucketed. Retained for the simpler code,
+not as an optimisation. They are in `mask` and `mask_fast` both, and the golden
+benchmark stays byte-identical across them, which is what "exact" means here.
+
+Implemented as mode `mask_fast`, arity 2 only; `collimate` raises on other
+arities rather than silently falling back.
+
+### 23. Where the memory actually goes, and a closed form for it
+
+The 32x memory reduction measured at the collimate level (185.5 KiB -> 5.7 KiB,
+from never building the dict of all 2^t buckets) **does not survive to whole
+trials**: peak falls only 1.6x at n=32 and 1.1x by n=48, and the advantage
+*shrinks* with n. The bucket dict is the peak within one collimation, never the
+peak of a run, so the earlier claim that it governs what depth is reachable was
+measured against the wrong denominator.
+
+Per-level instrumentation (n=56, budget=128, L=13) locates the real peak:
+
+```
+     lvl  vectors  min len  elements  live KiB
+       0     8192        2     16384     899.3
+       2     2048       16     32768    1354.2
+       3     1024      128    131072    5181.0  <- peak
+       4      512       81     63779    2548.3
+      12        2      128       256      16.4
+```
+
+Not the leaf pool and not collimation: the peak is the level where the budget
+cap first binds while the pool is still wide. Vector length squares each level
+(2, 4, 16, 256...) while the pool halves, so the product climbs until the cap
+lands and falls monotonically after.
+
+That makes it predictable:
+
+```
+peak elements = max over levels j of   2^(L-j) * min(2^(2^j), budget)
+```
+
+Verified against measurement at arity 2, budgets 16 to 512, L = 9, 11, 13:
+exact in 15 of 18 cells, and 0.994-0.996 in the budget-64 rows -- always
+*under*, so the form is a tight upper bound, exact when the cap binds hard and
+slightly loose when real survivor counts fall short of the budget. The predicted
+peak level matched the measured one in all 18.
+
+A first attempt used `k = min j with 2^(2^j) > budget`, the first CAPPED level,
+and failed by exactly 2x at budgets 16 and 256 while coinciding at 32 and 128.
+The peak can sit at the last UNCAPPED level instead; which wins depends on
+whether squaring or halving dominates at the crossing, so the max over levels is
+required and the single-k form is wrong.
+
+Consequence for planning, at ~40 B/element measured on this build:
+
+```
+    budget    128  L=20:      16,777,216 elements   ~    0.62 GiB
+    budget   1024  L=20:      67,108,864 elements   ~    2.50 GiB
+    budget  65536  L=20:   4,294,967,296 elements   ~  160.00 GiB
+    budget  65536  L=26: 274,877,906,944 elements   ~10240.00 GiB
+```
+
+Depth is cheap and budget is expensive: L=20 at budget 128 fits in under a
+gigabyte. Memory is not the obstacle to deeper runs at the budgets measured so
+far, which removes the stated motivation for the bitwise work even though the
+speed-up itself stands. Peikert reaches S up to 2^28 under 100 GB, which this
+table puts out of reach by four orders of magnitude at L=20 -- the gap is the
+eager materialisation of every leaf and level, not arithmetic.
+
+`level_t` reads `min(len(v) for v in pool)`, a realised survivor length, so `t`
+at each level depends on that whole level's contents. Depth-first evaluation --
+which would hold O(L) vectors instead of O(2^L) -- is therefore blocked from
+level 1 onward without changing how `t` is chosen. That is the thing to attack
+for large S, and it is untested.
+
+### 24. The schedule arithmetic gives a floor on L_min, not the curve
+
+With budget 64 and arity 2, vector lengths run 2, 4, 16, 256 capped at 64, so
+`want` is 0, 0, 2, then 6 at every later level. Running the real `level_t`
+against best-case survivors -- no sampling at all -- gives the maximum `sum_t`
+any seed could reach at a given depth.
+
+At n=72 that settles two things outright:
+
+```
+     n budget   L  ceiling  needed   schedule
+    72     64  14       68      72   [0,0,2,6,6,6,6,6,6,6,6,6,6,6]
+    72     64  15       72      72   [0,0,2,6,6,6,6,6,6,6,6,6,6,6,4]
+```
+
+**L=14 is arithmetically impossible**: the ceiling is 68 against 72 needed, so
+no seed can solve it and no amount of sampling is informative. **L=15 has a
+ceiling of exactly 72**, which means a solve requires every one of the fifteen
+levels to spend its full `want` -- survivors hitting the budget exactly, every
+level, no shortfall anywhere. That is the mechanism behind the observed
+ceiling: in 3,600 seeds the best `sum_t` was 67 and never moved after seed 200,
+five bits short of a flawless run.
+
+Checked as a predictor of L_min across all eight measured points at budget 64,
+against the measured values 6, 7, 9, 10, 12, 13, 15, 16 for n = 16, 24, 32, 40,
+48, 56, 64, 72:
+
+```
+     n  ideal levels  measured L_min  gap
+    16         6              6        0
+    24         7              7        0
+    32         8              9       +1
+    40        10             10        0
+    48        11             12       +1
+    56        12             13       +1
+    64        14             15       +1
+    72        15             16       +1
+```
+
+`ideal <= measured` at all eight, tight at three. So it is a **parameter-free
+lower bound** that any description of the curve must respect, and it is not a
+derivation of the curve.
+
+Two hypotheses for the remaining gap both failed:
+
+- "L_min = ideal + 1, the +1 being a spare level to absorb a shortfall" -- 5/8,
+  wrong wherever the gap is 0.
+- "+1 only when the ideal schedule has zero bit-slack" -- also 5/8, and
+  **vacuous**: `t` is capped at `M.bit_length() - 1`, so the ceiling at
+  L = ideal equals n by construction at every n. The slack is identically zero
+  and could not have discriminated anything. The hypothesis was untestable as
+  written, which the 5/8 result disguised as a near miss.
+
+The gap is not arithmetic. A flawless run needs every productive level to hit
+the budget, and that probability falls as productive levels multiply: four
+perfect levels at n=16 is ordinary, fifteen at n=72 is not. Whether L = ideal
+is reachable is therefore a rate question at a given seed count, not a property
+of the schedule.
+
+Which raises a methodological problem for FINDINGS 19. A cell is recorded as
+unsolvable when no solve appears in N seeds, and N has not been constant across
+the curve: n=72 L=15 took 3,600 seeds to bound at 8.33e-04, while the small-n
+points were declared from far fewer. A cell solving at 1e-4 would read as
+solvable at 3,600 seeds and unsolvable at 200. The eight points may therefore
+not be measured at comparable sensitivity, and the 0-or-1 gap above could be
+partly an artefact of that rather than a property of the sieve. The seed counts
+behind each point need auditing before `floor(3n/16)+3` is read as anything but
+a description of points gathered at mixed sensitivity.
+
+### 25. The scale-curve audit, and a derivation that later failed
+
+> **Title corrected.** The derivation claimed here is refuted at n=80
+> (FINDINGS 33). The audit result -- that the 64-seed points were sound --
+> stands, and is separate.
+
+An audit of the seed counts behind FINDINGS 19 found all seven points declared
+from **64 seeds**, with L_min taken as the first depth at which any one of them
+solves -- max-over-seeds with no confidence attached, the estimator already
+replaced for the ceiling work in FINDINGS 14. 64 seeds cannot see a rate below
+about 4.7e-2, and a cell solving at 1e-2 survives undetected with probability
+0.526. The n=72 L=16 cell solves at about 1e-2, so the sensitivity sat directly
+on top of the rates that decide the curve.
+
+The concern was sound and the conclusion was wrong. Re-measuring the solve rate
+at L = ideal, replaying the same seed window and extending it:
+
+```
+  n=16 L= 6     64/64    rate 1.000
+  n=24 L= 7     57/64    rate 0.891
+  n=40 L=10     30/64    rate 0.469
+  n=32 L= 8      0/20000 rate < 1.5e-04
+  n=48 L=11      0/500   rate < 6.0e-03
+  n=56 L=12      0/500   rate < 6.0e-03
+  n=64 L=14      0/400   rate < 7.5e-03
+  n=72 L=15      0/3600  rate < 8.3e-04
+```
+
+Nothing in the band 64 seeds is blind to. The rates are either near-certain
+(0.47 to 1.00) or below 1e-3, four orders apart with no measured point between,
+so separating them takes very few seeds and the original 64 were sufficient by
+accident rather than by design. `analysis/sensitivity.py` records the seed count
+and seed base with every row so no later reader has to reconstruct this.
+
+**The cliff has a mechanism.** Before the final level is truncated by the
+`M.bit_length() - 1` cap, the ideal schedule's `want` sums to more than n. That
+excess is the shortfall a run can absorb and still reach n bits. Divided by the
+number of productive levels -- the number of independent chances to fall short
+-- it orders the eight points exactly:
+
+```
+     n  ideal  spare/level  solves at L=ideal
+    16      6     1.00       yes, 1.000
+    40     10     0.50       yes, 0.469
+    24      7     0.40       yes, 0.891
+    ----------------------- cliff -----------------------
+    64     14     0.33       no,  < 7.5e-03
+    48     11     0.22       no,  < 6.0e-03
+    72     15     0.15       no,  < 8.3e-04
+    32      8     0.00       no,  < 1.5e-04
+    56     12     0.00       no,  < 6.0e-03
+```
+
+With a single threshold near 0.37:
+
+    L_min = ideal_levels(n)      if spare/level >= 0.37
+          = ideal_levels(n) + 1  otherwise
+
+This reproduces all eight measured points with **one** parameter where
+`floor(3n/16)+3` needs two, and the parameter is a threshold on a mechanistically
+motivated quantity rather than a slope and an intercept. The rate ordering
+within the solvable class is not monotone in spare/level (0.891 at 0.40 against
+0.469 at 0.50), so the threshold predicts the class, not the rate.
+
+**The two rules agree on every measured point and diverge immediately past
+them:**
+
+```
+      n  derived  3n/16+3
+     80       17       18   <- differs by -1
+     88       19       19
+     96       20       21   <- -1
+    128       25       27   <- -2
+    192       36       39   <- -3
+    257       47       51   <- -4
+```
+
+n=80 is the discriminating measurement: the derived rule says L=17 solves and
+the fit says it does not. One cell at a few hundred seeds settles it, since the
+classes are four orders apart. If the derived rule holds, `floor(3n/16)+3` was a
+two-parameter description of schedule arithmetic plus one threshold, and the
+curve stops being an empirical fit.
+
+Caveats. Everything here is at budget 64 and arity 2; the threshold has not been
+tested at another budget, and `spare` depends on the budget through the per-level
+`want` of 6. The threshold is calibrated on eight points with three in the
+solvable class, so 0.37 is bracketed only by 0.33 and 0.40 and any value in
+between fits identically. None of this touches the `2^(n/4)` versus
+`2^O(sqrt n)` problem in FINDINGS 19's closing note: a better description of the
+model's own curve is not evidence the model matches the real sieve.
+
+#### 25a. The threshold is a small-n correction, not part of the law
+
+> **Partly withdrawn.** The asymptotic rule `L_min = ideal(n) + 1` claimed
+> here is false: n=80 fails at L=17 under every carry policy tested, so
+> L_min(80) = ideal + 2. See FINDINGS 33 and CHANGELOG 32. The spare formula
+> and its boundedness stand; the asymptotic claim built on them does not.
+
+Counting only full-rate levels -- those spending the whole per-level 6 bits,
+excluding the partial final one -- is the better cut of the same quantity.
+Five normalizations were checked against the eight classified points:
+
+```
+  full-6 / spare      solvable 0.75, 1.75, 2.00   NOT 2.75, 4.00, 6.00, inf, inf
+  spare / full-6      (reciprocal of the above)
+  productive / spare  solvable 1.00, 2.00, 2.50   NOT 3.00, 4.50, 6.50, inf, inf
+  spare / productive  (reciprocal of the above)
+  ideal levels/spare  DOES NOT SEPARATE: n=24 solvable and n=64 unsolvable
+                      both sit at 3.50
+```
+
+All but the last separate the classes. The full-6 pair has a gap of
+(2.00, 2.75), a margin of 1.38x, against (2.50, 3.00) and 1.21x for the
+productive pair -- half again as much room around the threshold on the same
+eight points, which is the reason to prefer it. A threshold of 7/3 = 2.33 sits
+inside the full-6 gap and outside the productive one.
+
+It makes no difference to any prediction. Thresholds of 2.33 and 2.70, and both
+normalizations, give identical L_min at every n from 16 to 257.
+
+The reason is structural. The uncapped schedule adds 6 bits per level after a
+fixed prefix of 0, 0, 2, so the excess over n is
+
+```
+spare = (2 - n) mod 6
+```
+
+verified exactly at every n tested from 16 to 512. **Spare is bounded in
+{0, 2, 3, 4} while productive levels grow like n/6**, so spare per level falls
+to zero and the threshold, once crossed, is never recrossed:
+
+```
+     n  spare  productive  spare/productive
+    40      4           8       0.500   solvable at ideal
+    64      4          12       0.333   not
+    88      4          16       0.250   not
+   112      4          20       0.200   not
+   160      4          28       0.143   not
+   512      0          86       0.000   not
+```
+
+So the rule has no free parameter asymptotically:
+
+    L_min = ideal_levels(n) + 1          for all n >= 80
+
+and the threshold exists only to carve out n = 16, 24, 40, where few enough
+levels are in play that a flawless run is ordinary (rates 0.47 to 1.00). The
+earlier framing of this as a one-parameter model competing with a
+two-parameter fit understated it: for everything past the measured range it is
+a zero-parameter prediction, and the parameter covers three small-n exceptions
+that are themselves explained by a bounded quantity rather than fitted.
+
+This also makes the discriminating measurement robust. At n=80 the derived rule
+says L=17 and `floor(3n/16)+3` says L=18, and that disagreement holds for every
+threshold in the gap and either normalization -- nothing about the n=80 test
+depends on the threshold being right.
+
+Unchanged: all of this is budget 64, arity 2. `spare = (2-n) mod 6` has 6 in it
+because the per-level want is log2(budget^2/budget) = log2(budget) = 6 at this
+budget, so the modulus should become log2(budget) in general and the prefix
+0, 0, 2 should change with it. Neither has been tested at another budget.
+
+#### 25b. Budget 128 breaks the cliff and the threshold
+
+The arithmetic generalises exactly. At every budget tested, verified at every
+integer n from 12 to 160:
+
+```
+  budget  log2(b)   spare = (c - n) mod log2(b),  c as measured
+      16      4        c = 0        spare in {0,1,2,3}
+      32      5        c = 3        spare in {0..4}
+      64      6        c = 2        spare in {0..5}
+     128      7        c = 1        spare in {0..6}
+     256      8        c = 0        spare in {0..7}
+     512      9        c = 7        spare in {0..8}
+```
+
+`c` is derived, not fitted: it is `2^p - log2(b)` reduced mod `log2(b)`, where
+`2^p` is the first squared vector length exceeding the budget (256 for budgets
+16 to 256, 65536 for 512). Spare is bounded by `log2(b) - 1` at every budget
+while productive levels grow like `n/log2(b)`, so **spare per level falls to
+zero at every budget**. The conclusion drawn from that here --
+`L_min = ideal(n) + 1` asymptotically, at every budget -- is **false**: n=80
+fails at L=17 under every carry policy (FINDINGS 33, CHANGELOG 32). Spare's
+boundedness is correct; it does not bound the gap, because loss accumulates
+with depth while spare does not. An earlier step-4 grid in n made spare look constant at
+budgets 16 and 256; at step 1 it spans the full residue range.
+
+**The classification half does not survive.** Measured at budget 128, 600 seeds
+per cell, same seed base:
+
+```
+     n   L  predicted  rate measured
+    16   6   solves     1.000      ok
+    24   7   solves     1.000      ok
+    32   8   solves     1.000      ok
+    40   9   solves     0.918      ok
+    48  10   NO         0.020      MISCLASSIFIED -- it solves
+    56  11   NO         0 in 600 (< 5.0e-03)   ok
+    64  12   NO         0 in 600 (< 5.0e-03)   ok
+    72  14   solves     0.805                  ok
+```
+
+Two things break at once.
+
+The threshold misclassifies n=48 L=10: full-6 per spare is 3.50, above 2.33, so
+it was predicted not to solve, and it solves at 2%. The error is in the
+direction of the threshold being too strict.
+
+Worse for the framing, **the four-orders-apart dichotomy was a budget-64
+artefact**. At budget 64 every measured rate was either above 0.47 or below
+1e-3, with nothing between, which is what made 64 seeds sufficient by accident
+and what "cliff" described. At budget 128 there is a cell at 0.020, squarely in
+the gap. There is no cliff at this budget, only a steep decline.
+
+That revives CHANGELOG 27 rather than settling it. A 2% rate is precisely the
+band 64 seeds are blind to -- undetected with probability 0.526 -- so the
+original scale curve's method would have classified n=48 L=10 at budget 128 by
+coin flip. The audit's conclusion, that the budget-64 points were safe, still
+holds for budget 64 only, and cannot be carried to any other budget.
+
+What survives unchanged: `ideal_levels(n)` as a proven floor (FINDINGS 24), the
+`spare` formula above, and the asymptotic `ideal(n) + 1`. What does not: the
+threshold as a classifier, and any claim that classifying a cell is cheap.
+Pending cells at budget 128 (n=64 L=12, n=72 L=14) and the budget-32 sweep will
+say whether the threshold is repairable or whether the solvable class needs a
+rate model rather than a boundary.
+
+### 26. The solve condition is an exact three-term identity, not a threshold
+
+Measuring the deficit's components directly, rather than fitting a boundary to
+the outcome, closes the accounting exactly. Since `sum_t = sum(want) - carry_final`
+and the uncapped ideal total is `n + spare`:
+
+```
+deficit  =  loss  +  carry_final  -  spare
+```
+
+where `spare = (c - n) mod log2(budget)` is pure arithmetic (FINDINGS 25b),
+`loss` is the realised shortfall measured against **the ideal schedule's own
+per-level m**, and `carry_final` is the banked fractional bits left unspent.
+
+Verified as an identity, not a correlation:
+
+```
+             cell  spare  mean def  mean L+c-s    resid  max|resid|
+  n=24 b= 64 L= 7      2     0.088       0.088   -0.000       0.000
+  n=32 b= 64 L= 8      0     2.632       2.632   -0.000       0.000
+  n=40 b= 64 L=10      4     0.444       0.444   -0.000       0.000
+  n=40 b=128 L= 9      3     0.028       0.028   -0.000       0.000
+```
+
+Max absolute residual 0.000 over 250 seeds per cell. So
+
+    solve  <=>  loss + carry_final <= spare
+
+and `P(loss + carry_final <= spare)` reproduces the measured solve rate exactly:
+
+```
+             cell  spare  mean loss  mean carry  P(l+c<=sp)    rate
+  n=24 b= 64 L= 7      2      0.895       1.193       0.912   0.912
+  n=32 b= 64 L= 8      0      1.419       1.213       0.000   0.000
+  n=40 b= 64 L=10      4      2.778       1.666       0.624   0.624
+  n=40 b=128 L= 9      3      1.092       1.936       0.972   0.972
+  n=48 b=128 L=10      2      1.461       1.684       0.015   0.015
+```
+
+This explains every earlier failure.
+
+**`carry_final` is not a small correction.** It is larger than `loss` in four of
+five cells (1.19 to 1.94 bits against 0.89 to 2.78). The 2.33 threshold
+predicted solvability from `spare` and level count alone -- one of three terms,
+with the second-largest ignored entirely. It worked at budget 64 because the
+cells there happened to fall far from the boundary, and broke at budget 128
+(n=48 L=10) as soon as one did not.
+
+**The misclassified cell is now explained rather than excused.** n=48 b=128 has
+spare 2 against mean loss + carry of 3.14, so it misses by 1.14 bits on average
+and only a 1.5% tail gets through. No boundary on `spare` could have produced
+that: the cell is unsolvable on the mean and solvable in the tail.
+
+**The two terms are strongly anti-correlated**, which is why an independence
+convolution of per-level losses failed by compressing the range:
+
+```
+             cell  sd loss  sd carry   sd sum  indep sd    corr
+  n=24 b= 64 L= 7    0.528     0.382    0.283     0.652  -0.854
+  n=40 b= 64 L=10    0.744     0.515    0.625     0.905  -0.558
+  n=40 b=128 L= 9    0.342     0.319    0.165     0.468  -0.878
+  n=48 b=128 L=10    0.378     0.340    0.400     0.508  -0.381
+```
+
+Mechanically obvious once measured: carry banks exactly what loss leaves
+unspent, so the two move against each other and `loss + carry_final` is far more
+concentrated than either part. An independent sum over-states its variance,
+which spreads predicted rates toward the middle -- exactly the compression
+observed (0.49 predicted against 1.00 measured at the top, 0.072 against 0.003
+at the bottom).
+
+It also retires the question FINDINGS 25a left open. There is no threshold to
+calibrate and no normalization to choose. Predicting a solve rate now means the
+joint distribution of `loss` and `carry_final`, both of which are measurable per
+level, and `spare`, which is known in closed form. That is a different and
+better-posed problem than fitting a boundary.
+
+Open: `loss` is defined against the ideal per-level `m` and measured as
+`2*log2(m_ideal/m_actual)`; whether its per-level law is stable enough to
+compose into a predictive rate, given the anti-correlation with carry, is
+untested. The identity holds regardless -- it is accounting, not a model.
+
+### 27. n=80 refutes the derived rule; the fit's slope was the derivable one
+
+> **Quadratic loss law withdrawn.** The `lambda = 0.0487*L` fit here compares
+> schedules rather than depths. With deep profiles lambda is logarithmic and
+> total loss is `L*ln(L)`, so the ceiling at n ~ 187 does not exist. See
+> FINDINGS 30 and CHANGELOG 33. The scaling observation -- that the gap grows
+> because loss accumulates while spare is bounded -- stands.
+
+Measured on dst, budget 64, 600 seeds per cell:
+
+```
+  n=80 L=16   0/600   best sum_t 72/80   rate < 5.0e-03
+  n=80 L=17   0/600   best sum_t 77/80   rate < 5.0e-03
+  n=80 L=18   337/600 = 0.562            SOLVES
+```
+
+`ideal_levels(80) = 16`, so L_min is **ideal + 2**, and FINDINGS 25a's claim --
+`L_min = ideal(n) + 1` for all n >= 80, with no free parameter -- is false at the
+first point it was tested. The discriminating measurement was set up to separate
+the derived rule from `floor(3n/16)+3`, and the fit won.
+
+The full curve, with n=80:
+
+```
+     n  ideal  measured  gap
+    16      6         6    0
+    24      7         7    0
+    32      8         9   +1
+    40     10        10    0
+    48     11        12   +1
+    56     12        13   +1
+    64     14        15   +1
+    72     15        16   +1
+    80     16        18   +2
+```
+
+The gap grows. Across n = 16 to 80 the measured slope is 0.1875 levels per bit,
+which is 5.333 realised bits per level against 6.000 in the ideal schedule --
+a shortfall of 0.667 bits every level.
+
+**The error was generalising a bounded quantity.** `spare = (c - n) mod
+log2(budget)` is bounded in 0..log2(budget)-1. Total loss is approximately 0.9
+bits per level and therefore grows linearly with depth. At n=32 the accumulated
+loss is around 7 bits against a spare of at most 5; at n=80 it is around 14. Once
+loss exceeds what spare can absorb, the overflow is paid in extra levels, and the
+number of extra levels grows with n. Spare governs the small-n behaviour and loss
+governs the asymptotics, and FINDINGS 25a took the local mechanism as the
+asymptotic law.
+
+So `floor(3n/16)+3` was never two arbitrary parameters. Its slope is
+`n / (log2(budget) - net loss per level)`, and 16/3 = 5.333 is that effective
+rate. The fit is derivable, from the quantity the derivation left out. The net
+0.667 is smaller than the 0.85 to 0.98 mean per-level loss measured directly,
+which is the carry recovering part of it -- consistent with the anti-correlation
+in FINDINGS 26.
+
+**What the same runs confirmed.** The budget-128 prediction held, and it was the
+harder one, being positive at large n:
+
+```
+  n=72 b=128 L=14   483/600 = 0.805   SOLVES   (predicted)
+  n=64 b=128 L=12     0/600           no       (predicted)
+  n=56 b= 32 L=14     0/600  best 50/56        (predicted)
+  n=64 b= 32 L=16     0/600  best 57/64        (predicted)
+  n=72 b= 32 L=17     0/600  best 60/72        (predicted)
+```
+
+n=72 needs L=16 at budget 64 and L=14 at budget 128, as the cadence predicts. The
+threshold's failure is asymptotic, not local.
+
+Open, and now the main question: whether `L_min = n / (log2(budget) - net loss
+per level) + offset` holds with the net loss measured per level rather than
+fitted from the curve. That is a prediction with one measurable input and no
+fitted slope, and it is the first form here that could survive past n=80.
+
+### 28. Per-level loss alternates with a declining envelope
+
+Adding a loss-profile instrument to `remote/dst_cells.py` (`--loss`) shows that
+per-level loss is not uniform. At n=40, L=10, budget 64, 120 seeds:
+
+```
+      level   mean loss
+          2      0.0000
+          3      1.2765
+          4      0.0498
+          5      0.7517
+          6      0.0407
+          7      0.4692
+          8      0.0224
+          9      0.2318
+```
+
+Level 2 is zero by construction: it is the prefix level where the ideal m is 16
+and the realised m is also 16, since the level-1 output is always 4 elements.
+After that the profile **alternates** -- a level loses heavily, the next
+recovers to near the budget -- which is the carry and the budget cap
+interacting, not noise.
+
+The envelope of the lossy levels **declines** with depth: 1.28, 0.75, 0.47,
+0.23. That is the opposite of what FINDINGS 27's quadratic requires. If loss per
+level falls as depth grows, lambda saturates, total loss is sub-quadratic, and
+the ceiling on n at fixed budget does not exist.
+
+It also shows the cross-cell lambda fit was confounded. Level 3 loses 1.28 bits
+at n=40 and 0.29 bits at n=24, so comparing lambda across cells compares
+different schedules rather than different depths. The lambda growth reported in
+FINDINGS 27 -- 0.121 to 0.452 over 4 to 11 productive levels -- mixes both
+effects and cannot separate them.
+
+The measurement that decides it is the profile at a single deep cell, which the
+instrument now supports. If the alternating envelope keeps falling at L = 15 to
+18, the quadratic and its wall are artifacts of shallow cells.
+
+### 29. The regime gate is the deficit's dispersion, and where it holds the
+
+> **Scope reduced.** The gate describes a deficit distribution correctly but
+> does not classify cells. Its principal evidence, n=48 b=128 L=10, solves 26x
+> more often under greedy carry, which moves it back across the gate. See
+> FINDINGS 31 and CHANGELOG 35.
+     rate is parameter-free
+
+`deficit = loss + carry - spare` with residual 0.000 (FINDINGS 26), and the
+deficit is a non-negative integer because `t` is capped at `M.bit_length()-1`.
+So `loss + carry` is supported on `{spare, spare+1, ...}`, the solve rate is
+`P(deficit = 0)`, and the question is entirely how the deficit's mass sits
+against zero. Measured, 300 seeds per cell:
+
+```
+             cell   mean    var   Fano   e^-mu   rate     verdict
+  n=32 b=128 L= 8  0.003  0.003  0.997   0.997  0.997  Poisson ok
+  n=40 b=128 L= 9  0.063  0.059  0.937   0.939  0.937  Poisson ok
+  n=24 b= 64 L= 7  0.133  0.122  0.917   0.875  0.870  Poisson ok
+  n=40 b= 64 L=10  0.440  0.346  0.787   0.644  0.610  Poisson ok
+  n=48 b=128 L=10  1.180  0.214  0.182   0.307  0.017  under-disp
+  n=32 b= 64 L= 8  2.647  0.568  0.215   0.071  0.000  under-disp
+```
+
+**The gate sits at a mean deficit near 1 bit.** Below it the deficit is
+Poisson-like, Fano between 0.79 and 1.00, and the solve rate is `e^-mu` to
+within 0.03 with no fitted parameter. Above it the deficit is sharply
+under-dispersed, Fano around 0.2, and the rate collapses far below `e^-mu`:
+0.017 against 0.307, and 0.000 against 0.071.
+
+The mechanism is visible in the histograms. Below the gate most runs lose
+nothing and a few lose one bit, which is a rare-miss process and gives Fano
+near 1. Above it every run loses, the variation is small against the mean, and
+the deficit is better read as a systematic floor plus a little noise -- at
+n=32 b=64 the minimum observed deficit is 1 and the mode is 2, so the floor
+itself is off zero and no amount of luck reaches it.
+
+**What this buys.** Where the gate holds, the rate follows from the mean
+deficit, and a mean is cheap: it needs no rare-event sampling. A cell solving
+at 0.87 can be predicted from a few dozen seeds instead of counted. The Fano
+factor itself says which side of the gate a cell is on, measured from the same
+seeds, so the regime is self-reporting rather than assumed.
+
+Where the gate does not hold, the rate is set by the shape of a thin tail and
+only direct counting resolves it -- which is why the n=72 L=15 bound needed
+3,600 seeds while n=24 L=7 needed almost none.
+
+This is the regime map rather than a universal law, and that is the honest form
+for it. The Poisson form, the spare threshold, and the quadratic each hold over
+a measurable range and fail outside it; the error throughout this document has
+been to extend each one past its range and then record the failure as a defect
+in the idea rather than in the extension.
+
+### 30. The loss profile is one shape stretched over depth; the wall is gone
+
+Measured on dst, budget 64, 300 seeds per cell, at L = 15, 16 and 18. The
+per-level profile alternates as FINDINGS 28 found at shallow depth, and the
+lossy-level envelope extends rather than changing form:
+
+```
+  n=64 L=15   2.000 1.345 1.090 0.876 0.656 0.336
+  n=72 L=16   2.000 1.415 1.187 0.964 0.734 0.485 0.203
+  n=80 L=18   2.000 1.445 1.243 1.056 0.854 0.635 0.407 0.187
+```
+
+Normalising position by the number of lossy levels collapses all three onto one
+curve: mean spread 0.103 bits, maximum 0.227, against an envelope running from
+2.0 down to 0.19. **It is one subsystem stretched over the available depth, not
+a new regime at depth.** Level 3 is exactly 2.0000 in all three cells over 300
+seeds each, so it is deterministic rather than averaged -- the first capped
+level realises m = 8 against an ideal 16 in every run.
+
+**That settles the quadratic against itself.** With the deep cells included,
+lambda against productive levels is:
+
+```
+   prod lv   lambda    lam/L
+         4   0.1210  0.03025
+         8   0.3490  0.04362
+        11   0.4520  0.04109
+        13   0.4929  0.03792
+        16   0.5507  0.03442
+```
+
+`lam/L` rises to 0.0436 at 8 levels and then falls monotonically. A logarithmic
+fit, `lambda = 0.321*ln(L) - 0.328`, has 6.3x lower SSE than the linear fit that
+produced FINDINGS 27's quadratic, and its residuals are within 0.025 everywhere.
+
+So total loss is approximately `0.321*L*ln(L)`, between linear and quadratic.
+It overtakes the `L*log2(budget)` the schedule supplies only when
+`0.321*ln(L) = 6`, which is L around 1.3e8. **There is no ceiling on n in any
+reachable regime.** FINDINGS 27's wall at n ~ 187 came from fitting a line to
+lambda across shallow cells where it was still rising, and the fit's apparent
+success was the familiar one: a form checked only over the range that motivated
+it.
+
+What survives from FINDINGS 27 is the scaling observation that the gap between
+`ideal(n)` and measured L_min grows with n, and the reason -- loss accumulates
+with depth while spare stays bounded. The growth is `L*ln(L)` rather than `L^2`,
+so the effective bits per level declines slowly rather than hitting zero.
+
+### 31. The dispersion gate was a property of deferred carry, not of the cells
+
+n=48 b=128 L=10, 4,000 seeds per policy on dst:
+
+```
+  deferred          0.0232
+  adaptive theta=0  0.3523
+  greedy            0.6092
+  adaptive theta>=2 0.6092   (saturates at greedy)
+```
+
+**Greedy solves that cell 26x more often than deferred.** The dial has no
+interior maximum -- it interpolates from deferred to greedy and saturates -- so
+the adaptive policy is a convenience, not a discovery, and the hypothesis that
+correct aggression is level-dependent is unsupported at this cell.
+
+The serious consequence is for FINDINGS 29. That cell was the principal evidence
+for the dispersion gate: mean deficit 1.18, Fano 0.18, rate an order of magnitude
+below `e^-mu`. All of it was measured under deferred. Under greedy the same cell
+solves 61% of the time, which puts its mean deficit near 0.5 and back on the
+Poisson side of the gate. **The gate describes a deficit distribution correctly;
+which side of it a cell falls on is a policy choice, not a property of (n, budget,
+L).** FINDINGS 29's regime map stands as a description and not as a classification
+of cells.
+
+**And it reaches the scale curve.** `analysis/scalecurve.py` line 24 calls
+`trial(("mask", "deferred", ...))`, and `remote/dst_cells.py` defaults to
+deferred, so every L_min in FINDINGS 19, 25 and 27 is L_min *under deferred*.
+Cells recorded as unsolvable may solve under greedy:
+
+```
+  n=80 L=17   0 / 600    deferred   <- derived rule said this should solve
+  n=72 L=15   0 / 3,600  deferred
+```
+
+If greedy solves n=80 at L=17, then L_min(80) = 17, the derived rule
+`ideal(n) + 1` was right, `floor(3n/16)+3` is the deferred-specific curve, and
+CHANGELOG 32's refutation needs revising in turn. That is a single cheap
+measurement and it is the next thing to run.
+
+One cell is already known not to be rescued: n=32 b=64 L=8 gives 0 solves in
+2,000 greedy seeds with a minimum deficit of 1, so its failure survives the
+policy change. That is the cell with spare 0 at L = ideal.
+
+A best-case `sum_t` check cannot settle any of this. Because `t` is capped at
+`M.bit_length() - 1`, the ideal schedule's ceiling is exactly n for every L at
+or above `ideal(n)`, under both policies. The quantity does not vary and
+therefore discriminates nothing -- the same error as CHANGELOG 26.
+
+### 32. L_min from the loss mechanism, and a conditional one-level offset
+
+The solve condition can be solved for depth rather than searched for. With
+`lambda(p) = a*ln(p) + b` measured over productive levels p, the bits the
+schedule delivers are
+
+```
+f(p) = p*log2(budget) - lambda(p)*p + prefix - carry
+```
+
+and L_min is the root of `f(p) = n`, plus the constant 2 by which L exceeds the
+productive level count in every profile measured. Using a = 0.32105,
+b = -0.3284, prefix = 2 and carry = 1.7, all measured:
+
+```
+      n  predicted  measured    err
+     16          5         6     -1
+     24          7         7     +0
+     32          8         9     -1
+     40          9        10     -1
+     48         11        12     -1
+     56         12        13     -1
+     64         14        15     -1
+     72         16        16     +0
+     80         17        18     -1
+```
+
+Maximum error one level, and the error is **-1 in seven cases, 0 in two, never
++1**. That is a constant offset, not scatter, and it has a mechanical cause.
+
+**The correction is conditional on margin, and its mechanism is unknown.**
+The offset is not constant. Computing the margin by which the root overshoots,
+`f(p*) - n`, separates the two classes cleanly:
+
+```
+  no offset needed:   5.36, 5.04
+  one level needed:   0.19, 2.18, 2.23, 2.67, 2.82, 2.91
+```
+
+Nothing falls between 2.91 and 5.04. With any threshold in that gap,
+
+    L_min = root(f, n) + 2 + [margin < threshold]
+
+is exact at all nine measured points, and the threshold's midpoint of 4.0 bits
+is close to the 5.5 one level delivers, which is suggestive but not a
+derivation.
+
+Two explanations for it were tested and both failed.
+
+Censoring: the deficit cannot go negative, so a mean trajectory arriving at n
+leaves half the runs short and the lower tail needs margin to clear. That
+argument predicts a constant one-level correction, which the margin table
+contradicts -- two cells need none.
+
+The dispersion gate of FINDINGS 29: the extra level drops the mean deficit below
+the gate, where the rate stops collapsing below `e^-mu`. Predicted mean deficit
+at the root runs 0.00 to 9.82 for cells that flip and 0.64 to 6.96 for cells
+that do not, which is complete overlap and no separation. The calculation was
+also incoherent -- `f(p)` already subtracts loss and carry, so adding spare back
+produces a quantity that is zero at the root by construction.
+
+So the margin rule is an empirical signal update, accurate on nine points, with
+no mechanism established. It should be read as the current best correction
+rather than as a law, and the next measurement should be expected to revise it.
+
+**Two profiles reproduce the curve, within limits.** Fitting lambda from only
+the two deepest dst profiles (p=14 and p=16) gives
+`lambda = 0.2778*ln(p) - 0.2196`, visibly different from the nine-point fit, and
+predicts every one of the nine points identically. The reason is that the two
+fits cross at p = 12.4, inside the measured range, so they agree about lambda
+where the roots are. Away from the crossing they separate:
+
+```
+       n  9-point  2-point  diff
+      96       20       20    +0
+     128       27       26    -1
+     512      108      106    -2
+    1024      225      219    -6
+```
+
+So two points bracket a **root**; they do not establish the law. Extrapolating
+to a new depth needs a profile measured near that depth, not two profiles from
+anywhere. The predictions depend on lambda in the neighbourhood of the root
+rather than on the fit's parameters, which is also why the parameters can differ
+by 15% with no effect on the answer.
+
+**The cost inversion is the practical result.** A loss profile is 300 seeds and
+contains no rare event: every run contributes to every level's mean. A solve
+hunt at n=80 L=17 spent 600 seeds to return nothing. Measuring a mechanism that
+happens on every run beats measuring an outcome that happens rarely, and the
+advantage grows as the outcome gets rarer. `f` is near-affine -- first
+differences around 47 to 51 bits per ten levels against second differences
+falling from -1.7 to -0.46, so curvature is about 1% of slope and shrinking --
+which is why bracketing works at all and why it improves with depth.
+
+Everything here is deferred carry (CHANGELOG 35). If greedy lowers L_min by a
+level, the -1 offset in the table above is not an offset at all; the mechanism
+is predicting L_min correctly and the deferred measurements are reading one
+level high.
+
+### 33. n=80 holds under greedy: L_min = 18 is policy-independent there
+
+600 seeds per policy on dst, budget 64:
+
+```
+  n=80 L=17  greedy       0 solves  best sum_t 78/80   (deferred 77/80)
+  n=80 L=16  greedy       0 solves  best sum_t 73/80   (deferred 72/80)
+  n=80 L=17  adaptive +4  0 solves  best sum_t 78/80   identical to greedy
+  n=80 L=16  adaptive +4  0 solves  best sum_t 73/80   identical to greedy
+```
+
+Greedy gains exactly one bit of best `sum_t` at each depth and still finishes two
+short at L=17. So L_min(80) = 18 under both carry policies.
+
+Three consequences.
+
+The refutation of `L_min = ideal(n) + 1` (CHANGELOG 32) **stands**. It was not an
+artefact of measuring under deferred: ideal(80) = 16 and L=17 fails under the
+aggressive policy too.
+
+CHANGELOG 35's concern is narrowed rather than dismissed. The 26x policy
+difference at n=48 b=128 L=10 is real, but it does not move L_min at n=80. A
+policy can change the solve rate by more than an order of magnitude within a
+level without changing which level is the first to solve. The scale curve's
+deferred-only lineage is therefore less damaged than feared, though it is still
+only verified at this one n.
+
+The margin-flip predictor of FINDINGS 32 called this cell correctly: root at
+p=15, margin 2.18 bits, below the threshold, so flip to 18. It is now 9 for 9,
+with its single prediction at the largest measured n confirmed under two
+policies rather than one.
+
+What that amounts to: a working predictor for L_min at budget 64 and arity 2
+across n = 16 to 80, built from loss profiles that cost 300 seeds each and
+contain no rare event, with one threshold bracketed by (2.91, 5.04). It is not a
+law and has no derivation (FINDINGS 32, CHANGELOG 36). Within its measured
+domain it is exact.
+
+Untested: other budgets, arity above 2, and n beyond 80, where the predictor and
+`floor(3n/16)+3` disagree -- 54 against 51 at n=257, 109 against 99 at n=512.
+The threshold also rests on two cells in the no-flip class, so a third would
+either tighten it or break it.
+
+### 34. The flip becomes universal at depth, so the threshold stops mattering
+
+> **Conclusion superseded in part.** The claim that reach to n=257 cannot be
+> bought holds on the depth axis and is the wrong axis. Raising the budget
+> moves the operating depth into the measured range and bounds the
+> extrapolation to half a level. See FINDINGS 35. The crossover arithmetic
+> below is unaffected.
+
+The margin at the root lies in `[0, step)`, where step is the bits one level
+delivers: `bits(p) - bits(p-1)`. That step declines with depth as lambda grows:
+
+```
+      p   step   margin can reach 5.04?
+     15  5.149   yes
+     20  5.054   yes
+     21  5.038   NO
+     40  4.827   NO
+     80  4.603   NO
+```
+
+Once the step falls below the threshold the no-flip branch is unreachable. The
+crossover is p = 21, which is n around 113. **Above that, the flip applies to
+every cell and the rule reduces to `L_min = root + 3`** -- one branch, no
+threshold, nothing to calibrate.
+
+That retires the weakest part of FINDINGS 32. The threshold bracketed by
+(2.91, 5.04) on two cells only ever governed n below 113, and no cheap test cell
+exists: above the crossover there are none at any cost, and below it they occupy
+a narrow sliver at the top of each cycle, which is why a scan of n = 81 to 160
+returned nothing.
+
+**Depth of signal buys extrapolation, not interpolation.** Fitting lambda from
+shallow profiles only (p <= 8), from deep profiles only (p >= 13), or from all
+nine gives 9/9 exact in every case, with identical predictions at every measured
+n. The root is insensitive to lambda within the measured range. The fits
+separate only outside it:
+
+```
+       n  shallow   deep  all 9  spread
+      80       18     18     18       0
+     257       54     53     54       1
+    1024      225    220    226       6
+    2048      469    457    474      17
+```
+
+So a deep profile is not a better measurement of the cells already in hand; it
+is the only thing that extends the reach. For predicting a measured cell,
+300 seeds at shallow depth suffice. For predicting n = 257, the deep profiles
+are what separate 53 from 54, and nothing measured settles which is right.
+
+### 35. Budget is the scale knob, and it is the better axis to extrapolate on
+
+FINDINGS 34 concluded that reach to n=257 cannot be bought, because measurement
+cost grows as 2^p while the lever arm on lambda grows as ln(p). That is true on
+the depth axis and it is the wrong axis.
+
+Raising the budget moves the operating depth into the measured range. n=257 at
+budget 64 needs p around 51; at budget 2^16 it needs p around 16, which is where
+the profiles already are. Measured at matched depth (n=36, L=9, 60 seeds,
+7 productive levels):
+
+```
+    budget  log2(b)   lambda   eff bits
+        16        4   0.5399      3.460
+        32        5   0.4034      4.597
+        64        6   0.2779      5.722
+       128        7   0.1584      6.842
+```
+
+Effective bits per level rise 1.12 per budget doubling, slightly more than the
+1.0 that log2(b) alone supplies, because lambda shrinks at the same time. A
+budget-256 row was measured but is not comparable: its productive level count
+fell from 7 to 5.
+
+**The decisive property is the direction of decay.** On the depth axis lambda
+grows as `0.321*ln(p) - 0.328`, unbounded, so the n=257 prediction depends on its
+exact value at p=51 and spans 53 to 54 levels. On the budget axis lambda decays
+toward a floor of zero, so once it is small its value stops mattering:
+
+```
+     lambda  eff bits  p needed  L_min est
+      0.000    16.000     16.06       19.1
+      0.158    15.842     16.22       19.2
+      0.500    15.500     16.58       19.6
+```
+
+Half a level of spread across the entire plausible range, against a full level
+on the depth axis that no affordable measurement can narrow. Extrapolating a
+bounded decaying quantity is a different problem from extrapolating an unbounded
+growing one, and the earlier framing treated them as the same.
+
+It also explains why budget 64 was a poor place to work. At log2(b) = 6 lambda
+is 0.278, about 5% of the per-level bit budget, which is why every correction in
+FINDINGS 27 through 33 was necessary. At log2(b) = 16 it is under 1% and the
+schedule is near-ideal, so `L_min -> n/log2(b) + offset` with none of that
+machinery.
+
+Two honest limits. The budget extrapolation runs from log2(b) = 4 to 7 out to
+16, nine units beyond a three-unit span, which is a worse ratio than the depth
+axis -- it wins on boundedness, not on lever arm. And at budget 2^16 a single
+collimation is 2^32 pair operations, so that cell is no more measurable here
+than the deep one; the difference is that the prediction survives not measuring
+it.
+
+The next measurement worth making is lambda at log2(b) = 8, 9 and 10 at matched
+depth, which tests whether the decay continues or flattens. Those are affordable
+at small n and they constrain the only extrapolation that now matters.
+
+### 36. The lambda surface is not planar at high budget
+
+Lambda is close to linear in `(ln p, log2 b)` across the thirteen points where it
+was fitted -- residuals under 0.043 -- with gradient +0.321 per ln(p) and -0.127
+per log2(b). Extrapolated, that plane crosses zero at log2(b) = 8.2 for p=7 and
+predicts lambda = 0.000 at budget 256.
+
+Measured at budget 256, n=36 L=9, 300 seeds: **lambda = 0.1414**, with the
+profile 0.000, 0.452, 0.000, 0.252, 0.002 across levels 3 to 7.
+
+So the plane is refuted where it matters. A bounded quantity approaching its
+floor bends into it; a linear fit drives straight through. The alternation
+survives at high budget and the lossy levels simply lose less -- 0.45 bits
+against 2.00 at budget 64 -- rather than losing nothing.
+
+The comparison is confounded and should not be over-read: the budget-256 cell has
+**5 productive levels against the 7** of the budget-4-through-7 slice, because a
+higher budget clears the same n in fewer levels. Lambda is a per-level mean, so
+cells at different depths are not directly comparable, and holding depth fixed
+while raising the budget requires raising n at the same time.
+
+What survives is the n=257 conclusion, which never needed lambda to reach zero.
+Both the planar form and a decay that flattens into a floor put lambda under 0.1
+at log2(b) = 16, and the half-level bound on L_min only required it to be small.
+
+### 37. The memory formula predicted an OOM before it was read
+
+A loss profile at n=108, L=23 killed the run: BrokenPipeError in every worker,
+which is the parent being taken by the OOM killer and the pool unable to write
+back. FINDINGS 23 predicts it exactly. Peak elements is
+`max over j of 2^(L-j) * min(2^(2^j), budget)`, so at L=23 and budget 64 the
+maximum is `2^20 * 64` = 67.1M elements, about 2.5 GiB per trial at 40 B each.
+At `--procs 27` that is 67 GiB against 64 GB of RAM.
+
+```
+       cell      leaves   peak elems  GiB/trial
+  n= 80 L=18     262,144    2,097,152       0.08
+  n= 98 L=21   2,097,152   16,777,216       0.62
+  n=108 L=23   8,388,608   67,108,864       2.50
+```
+
+Neither cell printed, including n=98 at a nominal 17 GiB for 27 workers, so the
+40 B per element is an underestimate -- it counts pool elements only, not the
+per-collimation bucket dict or Python's per-object overhead. Treat the formula as
+a lower bound on real usage and divide the headroom by several.
+
+`remote/dst_cells.py` has no memory guard. It could refuse a cell whose predicted
+peak times `--procs` exceeds available RAM, which is a few lines and would have
+turned a 12-minute crash into an immediate refusal.
+
+### 38. The reachable frontier, computed rather than discovered
+
+`analysis/feasible.py` applies the two measured cost laws -- peak elements from
+FINDINGS 23 and pair operations per trial -- to say which cells are runnable
+before any are queued. Pair-ops throughput calibrates to 3.79e6 per second per
+core across four dst runs, with a 1.6x spread. Element cost carries a 3x safety
+factor, since two cells that fit on paper still died (CHANGELOG 37).
+
+At 64 GB, 12 hours, 27 processes, 300 seeds, lambda 0.15:
+
+```
+    budget   max n    L  GiB/trial  procs fit   hours  limited by
+        64     110   22       3.75         15     3.4  time
+       128     122   21       3.75         15     6.4  time
+       256     124   19       1.88         27     3.5  time
+      1024     136   17       0.94         27     7.4  time
+      4096     118   13       0.23         27     7.0  time
+     65536      46    6       0.03         27    10.5  time
+```
+
+**The frontier is n = 136 at budget 1024**, L = 17, around 7 hours. Time binds
+at every budget; memory only constrains the process count below budget 256.
+
+The frontier is not monotone in budget, and the reason matters. Raising the
+budget cuts the levels needed, which cuts leaves and memory, but per-level work
+grows as the square of the vector length. The two cross near budget 1024. Above
+it the frontier falls away fast: at 2^16, where the n=257 prediction is most
+robust because lambda is smallest, the largest measurable n is 46.
+
+**So the budget that makes the prediction trustworthy is the one it is least
+affordable to measure at.** That is not a defect in the method; it is the
+time-memory tradeoff seen from the measurement side rather than the attack side.
+
+n=257 at budget 1024 needs L around 29, which is 2^12 times the frontier cell's
+work, so roughly 30,000 hours. It is unreachable on this hardware and does not
+become reachable by waiting.
+
+What this makes possible is a terminal evidence piece: run the frontier cell,
+n = 136 at budget 1024, and the predictor either holds at 1.7x the largest n it
+was fitted on or it does not. That is the strongest test available, it is known
+in advance to be the strongest available, and nothing beyond it can be measured.

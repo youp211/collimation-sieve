@@ -1,0 +1,878 @@
+{
+ "cells": {
+  "n20_b14_L8_deferred/interval": {
+   "levels": [
+    {
+     "M_bits": 20,
+     "buckets": 0.0,
+     "carry": 0.0,
+     "chosen": 0.0,
+     "lvl": 1,
+     "minlen": 4,
+     "sum_t": 0,
+     "t": 0
+    },
+    {
+     "M_bits": 20,
+     "buckets": 1.0,
+     "carry": 0.192645,
+     "chosen": 16.0,
+     "lvl": 2,
+     "minlen": 14,
+     "sum_t": 0,
+     "t": 0
+    },
+    {
+     "M_bits": 17,
+     "buckets": 8.0,
+     "carry": 1.0,
+     "chosen": 25.5,
+     "lvl": 3,
+     "minlen": 14,
+     "sum_t": 3,
+     "t": 3
+    },
+    {
+     "M_bits": 14,
+     "buckets": 8.0,
+     "carry": 1.807355,
+     "chosen": 24.9375,
+     "lvl": 4,
+     "minlen": 13,
+     "sum_t": 6,
+     "t": 3
+    },
+    {
+     "M_bits": 11,
+     "buckets": 8.0,
+     "carry": 2.400879,
+     "chosen": 26.0,
+     "lvl": 5,
+     "minlen": 14,
+     "sum_t": 9,
+     "t": 3
+    },
+    {
+     "M_bits": 8,
+     "buckets": 8.0,
+     "carry": 3.208234,
+     "chosen": 25.0,
+     "lvl": 6,
+     "minlen": 14,
+     "sum_t": 12,
+     "t": 3
+    },
+    {
+     "M_bits": 5,
+     "buckets": 8.0,
+     "carry": 4.015589,
+     "chosen": 28.0,
+     "lvl": 7,
+     "minlen": 14,
+     "sum_t": 15,
+     "t": 3
+    },
+    {
+     "M_bits": 2,
+     "buckets": 8.0,
+     "carry": 4.822944,
+     "chosen": 23.0,
+     "lvl": 8,
+     "minlen": 14,
+     "sum_t": 18,
+     "t": 3
+    }
+   ],
+   "solved": 0,
+   "sum_t": 18
+  },
+  "n20_b14_L8_deferred/mask": {
+   "levels": [
+    {
+     "M_bits": 20,
+     "buckets": 0.0,
+     "carry": 0.0,
+     "chosen": 0.0,
+     "lvl": 1,
+     "minlen": 4,
+     "sum_t": 0,
+     "t": 0
+    },
+    {
+     "M_bits": 20,
+     "buckets": 1.0,
+     "carry": 0.192645,
+     "chosen": 16.0,
+     "lvl": 2,
+     "minlen": 14,
+     "sum_t": 0,
+     "t": 0
+    },
+    {
+     "M_bits": 17,
+     "buckets": 8.0,
+     "carry": 1.0,
+     "chosen": 25.75,
+     "lvl": 3,
+     "minlen": 14,
+     "sum_t": 3,
+     "t": 3
+    },
+    {
+     "M_bits": 14,
+     "buckets": 8.0,
+     "carry": 1.807355,
+     "chosen": 23.6875,
+     "lvl": 4,
+     "minlen": 14,
+     "sum_t": 6,
+     "t": 3
+    },
+    {
+     "M_bits": 11,
+     "buckets": 8.0,
+     "carry": 2.61471,
+     "chosen": 24.625,
+     "lvl": 5,
+     "minlen": 14,
+     "sum_t": 9,
+     "t": 3
+    },
+    {
+     "M_bits": 8,
+     "buckets": 8.0,
+     "carry": 3.422065,
+     "chosen": 25.75,
+     "lvl": 6,
+     "minlen": 14,
+     "sum_t": 12,
+     "t": 3
+    },
+    {
+     "M_bits": 5,
+     "buckets": 8.0,
+     "carry": 4.22942,
+     "chosen": 23.0,
+     "lvl": 7,
+     "minlen": 14,
+     "sum_t": 15,
+     "t": 3
+    },
+    {
+     "M_bits": 2,
+     "buckets": 8.0,
+     "carry": 5.036775,
+     "chosen": 30.0,
+     "lvl": 8,
+     "minlen": 14,
+     "sum_t": 18,
+     "t": 3
+    }
+   ],
+   "solved": 0,
+   "sum_t": 18
+  },
+  "n20_b16_L8_deferred/interval": {
+   "levels": [
+    {
+     "M_bits": 20,
+     "buckets": 0.0,
+     "carry": 0.0,
+     "chosen": 0.0,
+     "lvl": 1,
+     "minlen": 4,
+     "sum_t": 0,
+     "t": 0
+    },
+    {
+     "M_bits": 20,
+     "buckets": 0.0,
+     "carry": 0.0,
+     "chosen": 0.0,
+     "lvl": 2,
+     "minlen": 16,
+     "sum_t": 0,
+     "t": 0
+    },
+    {
+     "M_bits": 16,
+     "buckets": 15.9375,
+     "carry": 0.0,
+     "chosen": 17.125,
+     "lvl": 3,
+     "minlen": 12,
+     "sum_t": 4,
+     "t": 4
+    },
+    {
+     "M_bits": 13,
+     "buckets": 8.0,
+     "carry": 0.169925,
+     "chosen": 28.75,
+     "lvl": 4,
+     "minlen": 16,
+     "sum_t": 7,
+     "t": 3
+    },
+    {
+     "M_bits": 9,
+     "buckets": 16.0,
+     "carry": 0.169925,
+     "chosen": 15.875,
+     "lvl": 5,
+     "minlen": 14,
+     "sum_t": 11,
+     "t": 4
+    },
+    {
+     "M_bits": 6,
+     "buckets": 8.0,
+     "carry": 0.784635,
+     "chosen": 32.25,
+     "lvl": 6,
+     "minlen": 16,
+     "sum_t": 14,
+     "t": 3
+    },
+    {
+     "M_bits": 2,
+     "buckets": 16.0,
+     "carry": 0.784635,
+     "chosen": 12.0,
+     "lvl": 7,
+     "minlen": 11,
+     "sum_t": 18,
+     "t": 4
+    },
+    {
+     "M_bits": 0,
+     "buckets": 4.0,
+     "carry": 1.703498,
+     "chosen": 27.0,
+     "lvl": 8,
+     "minlen": 16,
+     "sum_t": 20,
+     "t": 2
+    }
+   ],
+   "solved": 1,
+   "sum_t": 20
+  },
+  "n20_b16_L8_deferred/mask": {
+   "levels": [
+    {
+     "M_bits": 20,
+     "buckets": 0.0,
+     "carry": 0.0,
+     "chosen": 0.0,
+     "lvl": 1,
+     "minlen": 4,
+     "sum_t": 0,
+     "t": 0
+    },
+    {
+     "M_bits": 20,
+     "buckets": 0.0,
+     "carry": 0.0,
+     "chosen": 0.0,
+     "lvl": 2,
+     "minlen": 16,
+     "sum_t": 0,
+     "t": 0
+    },
+    {
+     "M_bits": 16,
+     "buckets": 16.0,
+     "carry": 0.0,
+     "chosen": 16.5,
+     "lvl": 3,
+     "minlen": 12,
+     "sum_t": 4,
+     "t": 4
+    },
+    {
+     "M_bits": 13,
+     "buckets": 8.0,
+     "carry": 0.169925,
+     "chosen": 32.125,
+     "lvl": 4,
+     "minlen": 16,
+     "sum_t": 7,
+     "t": 3
+    },
+    {
+     "M_bits": 9,
+     "buckets": 16.0,
+     "carry": 0.169925,
+     "chosen": 14.5,
+     "lvl": 5,
+     "minlen": 10,
+     "sum_t": 11,
+     "t": 4
+    },
+    {
+     "M_bits": 7,
+     "buckets": 4.0,
+     "carry": 0.813781,
+     "chosen": 51.0,
+     "lvl": 6,
+     "minlen": 16,
+     "sum_t": 13,
+     "t": 2
+    },
+    {
+     "M_bits": 3,
+     "buckets": 16.0,
+     "carry": 0.813781,
+     "chosen": 21.0,
+     "lvl": 7,
+     "minlen": 15,
+     "sum_t": 17,
+     "t": 4
+    },
+    {
+     "M_bits": 0,
+     "buckets": 8.0,
+     "carry": 1.627562,
+     "chosen": 26.0,
+     "lvl": 8,
+     "minlen": 16,
+     "sum_t": 20,
+     "t": 3
+    }
+   ],
+   "solved": 1,
+   "sum_t": 20
+  },
+  "n20_b18_L3_r4/interval": {
+   "levels": [
+    {
+     "M_bits": 20,
+     "buckets": 0.0,
+     "carry": 0.0,
+     "chosen": 0.0,
+     "lvl": 1,
+     "minlen": 16,
+     "sum_t": 0,
+     "t": 0
+    },
+    {
+     "M_bits": 9,
+     "buckets": 2048.0,
+     "carry": 0.830075,
+     "chosen": 34.0,
+     "lvl": 2,
+     "minlen": 18,
+     "sum_t": 11,
+     "t": 11
+    },
+    {
+     "M_bits": 0,
+     "buckets": 512.0,
+     "carry": 4.33985,
+     "chosen": 214.0,
+     "lvl": 3,
+     "minlen": 18,
+     "sum_t": 20,
+     "t": 9
+    }
+   ],
+   "solved": 1,
+   "sum_t": 20
+  },
+  "n20_b18_L3_r4/mask": {
+   "levels": [
+    {
+     "M_bits": 20,
+     "buckets": 0.0,
+     "carry": 0.0,
+     "chosen": 0.0,
+     "lvl": 1,
+     "minlen": 16,
+     "sum_t": 0,
+     "t": 0
+    },
+    {
+     "M_bits": 9,
+     "buckets": 2048.0,
+     "carry": 0.830075,
+     "chosen": 33.25,
+     "lvl": 2,
+     "minlen": 18,
+     "sum_t": 11,
+     "t": 11
+    },
+    {
+     "M_bits": 0,
+     "buckets": 512.0,
+     "carry": 4.33985,
+     "chosen": 221.0,
+     "lvl": 3,
+     "minlen": 18,
+     "sum_t": 20,
+     "t": 9
+    }
+   ],
+   "solved": 1,
+   "sum_t": 20
+  },
+  "n20_b18_L4_r3/interval": {
+   "levels": [
+    {
+     "M_bits": 20,
+     "buckets": 0.0,
+     "carry": 0.0,
+     "chosen": 0.0,
+     "lvl": 1,
+     "minlen": 8,
+     "sum_t": 0,
+     "t": 0
+    },
+    {
+     "M_bits": 16,
+     "buckets": 16.0,
+     "carry": 0.830075,
+     "chosen": 31.5556,
+     "lvl": 2,
+     "minlen": 18,
+     "sum_t": 4,
+     "t": 4
+    },
+    {
+     "M_bits": 8,
+     "buckets": 256.0,
+     "carry": 1.169925,
+     "chosen": 22.3333,
+     "lvl": 3,
+     "minlen": 18,
+     "sum_t": 12,
+     "t": 8
+    },
+    {
+     "M_bits": 0,
+     "buckets": 256.0,
+     "carry": 1.509775,
+     "chosen": 16.0,
+     "lvl": 4,
+     "minlen": 16,
+     "sum_t": 20,
+     "t": 8
+    }
+   ],
+   "solved": 1,
+   "sum_t": 20
+  },
+  "n20_b18_L4_r3/mask": {
+   "levels": [
+    {
+     "M_bits": 20,
+     "buckets": 0.0,
+     "carry": 0.0,
+     "chosen": 0.0,
+     "lvl": 1,
+     "minlen": 8,
+     "sum_t": 0,
+     "t": 0
+    },
+    {
+     "M_bits": 16,
+     "buckets": 16.0,
+     "carry": 0.830075,
+     "chosen": 31.1111,
+     "lvl": 2,
+     "minlen": 18,
+     "sum_t": 4,
+     "t": 4
+    },
+    {
+     "M_bits": 8,
+     "buckets": 256.0,
+     "carry": 1.169925,
+     "chosen": 22.6667,
+     "lvl": 3,
+     "minlen": 17,
+     "sum_t": 12,
+     "t": 8
+    },
+    {
+     "M_bits": 0,
+     "buckets": 256.0,
+     "carry": 1.262389,
+     "chosen": 23.0,
+     "lvl": 4,
+     "minlen": 18,
+     "sum_t": 20,
+     "t": 8
+    }
+   ],
+   "solved": 1,
+   "sum_t": 20
+  },
+  "n20_b18_L8_greedy/interval": {
+   "levels": [
+    {
+     "M_bits": 20,
+     "buckets": 0.0,
+     "carry": 0.0,
+     "chosen": 0.0,
+     "lvl": 1,
+     "minlen": 4,
+     "sum_t": 0,
+     "t": 0
+    },
+    {
+     "M_bits": 20,
+     "buckets": 0.0,
+     "carry": 0.0,
+     "chosen": 0.0,
+     "lvl": 2,
+     "minlen": 16,
+     "sum_t": 0,
+     "t": 0
+    },
+    {
+     "M_bits": 17,
+     "buckets": 8.0,
+     "carry": 0.830075,
+     "chosen": 33.2812,
+     "lvl": 3,
+     "minlen": 18,
+     "sum_t": 3,
+     "t": 3
+    },
+    {
+     "M_bits": 12,
+     "buckets": 31.9375,
+     "carry": 0.0,
+     "chosen": 11.8125,
+     "lvl": 4,
+     "minlen": 7,
+     "sum_t": 8,
+     "t": 5
+    },
+    {
+     "M_bits": 11,
+     "buckets": 2.0,
+     "carry": 0.444785,
+     "chosen": 69.375,
+     "lvl": 5,
+     "minlen": 18,
+     "sum_t": 9,
+     "t": 1
+    },
+    {
+     "M_bits": 7,
+     "buckets": 16.0,
+     "carry": 0.61471,
+     "chosen": 19.0,
+     "lvl": 6,
+     "minlen": 12,
+     "sum_t": 13,
+     "t": 4
+    },
+    {
+     "M_bits": 4,
+     "buckets": 8.0,
+     "carry": 0.61471,
+     "chosen": 30.5,
+     "lvl": 7,
+     "minlen": 18,
+     "sum_t": 16,
+     "t": 3
+    },
+    {
+     "M_bits": 0,
+     "buckets": 16.0,
+     "carry": 0.784635,
+     "chosen": 18.0,
+     "lvl": 8,
+     "minlen": 18,
+     "sum_t": 20,
+     "t": 4
+    }
+   ],
+   "solved": 1,
+   "sum_t": 20
+  },
+  "n20_b18_L8_greedy/mask": {
+   "levels": [
+    {
+     "M_bits": 20,
+     "buckets": 0.0,
+     "carry": 0.0,
+     "chosen": 0.0,
+     "lvl": 1,
+     "minlen": 4,
+     "sum_t": 0,
+     "t": 0
+    },
+    {
+     "M_bits": 20,
+     "buckets": 0.0,
+     "carry": 0.0,
+     "chosen": 0.0,
+     "lvl": 2,
+     "minlen": 16,
+     "sum_t": 0,
+     "t": 0
+    },
+    {
+     "M_bits": 17,
+     "buckets": 8.0,
+     "carry": 0.830075,
+     "chosen": 33.3125,
+     "lvl": 3,
+     "minlen": 18,
+     "sum_t": 3,
+     "t": 3
+    },
+    {
+     "M_bits": 12,
+     "buckets": 32.0,
+     "carry": 0.0,
+     "chosen": 10.375,
+     "lvl": 4,
+     "minlen": 3,
+     "sum_t": 8,
+     "t": 5
+    },
+    {
+     "M_bits": 12,
+     "buckets": 1.0,
+     "carry": 0.0,
+     "chosen": 106.75,
+     "lvl": 5,
+     "minlen": 18,
+     "sum_t": 8,
+     "t": 0
+    },
+    {
+     "M_bits": 8,
+     "buckets": 16.0,
+     "carry": 0.169925,
+     "chosen": 24.0,
+     "lvl": 6,
+     "minlen": 18,
+     "sum_t": 12,
+     "t": 4
+    },
+    {
+     "M_bits": 4,
+     "buckets": 16.0,
+     "carry": 0.33985,
+     "chosen": 20.5,
+     "lvl": 7,
+     "minlen": 18,
+     "sum_t": 16,
+     "t": 4
+    },
+    {
+     "M_bits": 0,
+     "buckets": 16.0,
+     "carry": 0.509775,
+     "chosen": 36.0,
+     "lvl": 8,
+     "minlen": 18,
+     "sum_t": 20,
+     "t": 4
+    }
+   ],
+   "solved": 1,
+   "sum_t": 20
+  },
+  "n24_b22_L9_deferred/interval": {
+   "levels": [
+    {
+     "M_bits": 24,
+     "buckets": 0.0,
+     "carry": 0.0,
+     "chosen": 0.0,
+     "lvl": 1,
+     "minlen": 4,
+     "sum_t": 0,
+     "t": 0
+    },
+    {
+     "M_bits": 24,
+     "buckets": 0.0,
+     "carry": 0.0,
+     "chosen": 0.0,
+     "lvl": 2,
+     "minlen": 16,
+     "sum_t": 0,
+     "t": 0
+    },
+    {
+     "M_bits": 21,
+     "buckets": 8.0,
+     "carry": 0.540568,
+     "chosen": 33.1562,
+     "lvl": 3,
+     "minlen": 18,
+     "sum_t": 3,
+     "t": 3
+    },
+    {
+     "M_bits": 18,
+     "buckets": 8.0,
+     "carry": 1.420987,
+     "chosen": 59.8438,
+     "lvl": 4,
+     "minlen": 22,
+     "sum_t": 6,
+     "t": 3
+    },
+    {
+     "M_bits": 14,
+     "buckets": 16.0,
+     "carry": 1.880418,
+     "chosen": 32.5,
+     "lvl": 5,
+     "minlen": 20,
+     "sum_t": 10,
+     "t": 4
+    },
+    {
+     "M_bits": 10,
+     "buckets": 16.0,
+     "carry": 2.064843,
+     "chosen": 31.875,
+     "lvl": 6,
+     "minlen": 22,
+     "sum_t": 14,
+     "t": 4
+    },
+    {
+     "M_bits": 6,
+     "buckets": 16.0,
+     "carry": 2.524275,
+     "chosen": 29.75,
+     "lvl": 7,
+     "minlen": 22,
+     "sum_t": 18,
+     "t": 4
+    },
+    {
+     "M_bits": 2,
+     "buckets": 16.0,
+     "carry": 2.983706,
+     "chosen": 27.5,
+     "lvl": 8,
+     "minlen": 22,
+     "sum_t": 22,
+     "t": 4
+    },
+    {
+     "M_bits": 0,
+     "buckets": 4.0,
+     "carry": 5.443138,
+     "chosen": 131.0,
+     "lvl": 9,
+     "minlen": 22,
+     "sum_t": 24,
+     "t": 2
+    }
+   ],
+   "solved": 1,
+   "sum_t": 24
+  },
+  "n24_b22_L9_deferred/mask": {
+   "levels": [
+    {
+     "M_bits": 24,
+     "buckets": 0.0,
+     "carry": 0.0,
+     "chosen": 0.0,
+     "lvl": 1,
+     "minlen": 4,
+     "sum_t": 0,
+     "t": 0
+    },
+    {
+     "M_bits": 24,
+     "buckets": 0.0,
+     "carry": 0.0,
+     "chosen": 0.0,
+     "lvl": 2,
+     "minlen": 16,
+     "sum_t": 0,
+     "t": 0
+    },
+    {
+     "M_bits": 21,
+     "buckets": 8.0,
+     "carry": 0.540568,
+     "chosen": 33.2188,
+     "lvl": 3,
+     "minlen": 16,
+     "sum_t": 3,
+     "t": 3
+    },
+    {
+     "M_bits": 18,
+     "buckets": 8.0,
+     "carry": 1.081137,
+     "chosen": 63.2812,
+     "lvl": 4,
+     "minlen": 22,
+     "sum_t": 6,
+     "t": 3
+    },
+    {
+     "M_bits": 14,
+     "buckets": 16.0,
+     "carry": 1.540568,
+     "chosen": 32.75,
+     "lvl": 5,
+     "minlen": 13,
+     "sum_t": 10,
+     "t": 4
+    },
+    {
+     "M_bits": 12,
+     "buckets": 4.0,
+     "carry": 2.482016,
+     "chosen": 113.25,
+     "lvl": 6,
+     "minlen": 22,
+     "sum_t": 12,
+     "t": 2
+    },
+    {
+     "M_bits": 8,
+     "buckets": 16.0,
+     "carry": 2.941448,
+     "chosen": 31.0,
+     "lvl": 7,
+     "minlen": 22,
+     "sum_t": 16,
+     "t": 4
+    },
+    {
+     "M_bits": 4,
+     "buckets": 16.0,
+     "carry": 3.400879,
+     "chosen": 34.5,
+     "lvl": 8,
+     "minlen": 22,
+     "sum_t": 20,
+     "t": 4
+    },
+    {
+     "M_bits": 0,
+     "buckets": 16.0,
+     "carry": 3.860311,
+     "chosen": 33.0,
+     "lvl": 9,
+     "minlen": 22,
+     "sum_t": 24,
+     "t": 4
+    }
+   ],
+   "solved": 1,
+   "sum_t": 24
+  }
+ },
+ "python": "3.10.12",
+ "seed": 0
+}

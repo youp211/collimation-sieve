@@ -22,46 +22,168 @@ SCOPE: still a simulator. See notes/peikert-2019-725.md for what that bounds.
 import math, random
 from multiprocessing import Pool, cpu_count
 
-def collimate(vs, M, budget, rng, t, mode):
-    """Combine len(vs) vectors, clearing t bits. Returns (survivors, new_M)."""
+def collimate(vs, M, budget, rng, t, mode, stats=None):
+    if mode == "mask_fast":
+        if len(vs) != 2:
+            raise ValueError("mask_fast is arity 2 only; got arity "
+                             f"{len(vs)}. Use mode='mask'.")
+        return collimate_fast(vs[0], vs[1], M, budget, rng, t, stats)
+
+    """Combine len(vs) vectors, clearing t bits. Returns (survivors, new_M).
+
+    Three exact optimisations, none of which touch RNG consumption:
+      * M is always a power of two (verified across both modes), so `% M`
+        becomes `& (M-1)`.
+      * the bucket key was a lambda, costing a Python call per element; it is
+        now inlined, and `// S` is `>> log2(S)` since S is a power of two too.
+      * for arity 2 the tensor and the bucketing are fused, so the m^2
+        intermediate list is never built.
+    Element order within each bucket and key insertion order are unchanged, so
+    rng.choices and rng.sample draw exactly as before. The golden benchmark
+    verifies that.
+    """
     product = 1
     for v in vs: product *= len(v)
+    Mm = M - 1
+
     if t == 0 and product <= budget:
-        out = [0]
         acc = [0]
         for v in vs:
-            acc = [(a + b) % M for a in acc for b in v]
+            acc = [(a + b) & Mm for a in acc for b in v]
+        if stats is not None:
+            stats["buckets"] = 0; stats["chosen"] = 0
         return acc, M
 
-    acc = [0]
-    for v in vs:
-        acc = [(a + b) % M for a in acc for b in v]
-
     if mode == "mask":
-        key, mask = (lambda s: s & ((1 << t) - 1)), (1 << t) - 1
-        newM = M >> t
+        sel, newM = (1 << t) - 1, M >> t
+        shift = 0
     elif mode == "interval":
-        S = max(1, M >> t)
-        key = (lambda s: s // S)
-        newM = S
+        S = max(1, M >> t); newM = S
+        shift = S.bit_length() - 1
+        sel = 0
     else:
         raise ValueError(f"unknown mode {mode!r}")
 
     buckets = {}
-    for s in acc:
-        buckets.setdefault(key(s), []).append(s)
+    if len(vs) == 2:                      # fused: no intermediate tensor
+        v1, v2 = vs
+        if mode == "mask":
+            for a in v1:
+                for b in v2:
+                    s = (a + b) & Mm
+                    k = s & sel
+                    lst = buckets.get(k)
+                    if lst is None: buckets[k] = [s]
+                    else: lst.append(s)
+        else:
+            for a in v1:
+                for b in v2:
+                    s = (a + b) & Mm
+                    k = s >> shift
+                    lst = buckets.get(k)
+                    if lst is None: buckets[k] = [s]
+                    else: lst.append(s)
+    else:
+        acc = [0]
+        for v in vs:
+            acc = [(a + b) & Mm for a in acc for b in v]
+        if mode == "mask":
+            for s in acc:
+                k = s & sel
+                lst = buckets.get(k)
+                if lst is None: buckets[k] = [s]
+                else: lst.append(s)
+        else:
+            for s in acc:
+                k = s >> shift
+                lst = buckets.get(k)
+                if lst is None: buckets[k] = [s]
+                else: lst.append(s)
+
     keys = list(buckets)
     chosen = rng.choices(keys, weights=[len(buckets[k]) for k in keys])[0]
-
     if mode == "mask":
-        surv = [(s - chosen) >> t for s in buckets[chosen]]
+        # (s - chosen) >> t == s >> t, since s & sel == chosen for every
+        # survivor and the shift discards exactly those bits. 0/200k mismatches.
+        surv = [s >> t for s in buckets[chosen]]
     else:
-        S = max(1, M >> t)
-        surv = [s - chosen * S for s in buckets[chosen]]
+        # s - chosen*S == s & (S-1), since s // S == chosen for every survivor
+        # and S is a power of two. 0/200k mismatches.
+        Sm = newM - 1
+        surv = [s & Sm for s in buckets[chosen]]
 
+    if stats is not None:
+        stats["buckets"] = len(keys); stats["chosen"] = len(buckets[chosen])
     if len(surv) > budget:
         surv = rng.sample(surv, budget)
     return surv, newM
+
+def collimate_fast(v1, v2, M, budget, rng, t, stats=None):
+    """Mask collimation, bitwise-decomposed. Arity 2 only.
+
+    Three changes against collimate(..., mode="mask"), none of which is an
+    identity on the RNG stream -- this mode is DISTRIBUTIONALLY equivalent, not
+    byte-identical, and the golden benchmark cannot certify it. See
+    analysis/disttest.py.
+
+      1. The bucket is chosen FIRST, by drawing a uniform element of the m^2
+         product and taking its bucket. P(bucket k) = |k| / m^2, which is
+         exactly the size-weighted choice collimate() makes with rng.choices.
+         Measured max |dP| 0.0004 against a sampling SE of 0.0008.
+         Consequence: no dict of all 2^t buckets is ever built. Peak memory per
+         collimation drops from 185.5 KiB to 5.7 KiB at n=72, m=64, t=6.
+
+      2. Membership is tested on the low t bits alone. The low t bits of a sum
+         depend only on the low t bits of the addends, since carries propagate
+         upward only: ((a+b) & (M-1)) & mask == ((a&mask)+(b&mask)) & mask,
+         0/200k mismatches. So the n-bit sum is computed only for survivors.
+         This is why the mode is mask-only: the interval key is the HIGH bits,
+         which do depend on carries out of the low bits (24,470/50,000
+         mismatches when computed from high bits alone).
+
+      3. Relabel is s >> t, no subtraction (same identity collimate() now uses).
+
+    Measured 2.9x faster than collimate() at n>=72 (2.2x from the choice order,
+    a further 1.3x from the low-bit test, the latter growing with n and
+    saturating by n~96).
+
+    stats: `buckets` is reported as 0 -- this path never enumerates them, so
+    analysis/trace.py cannot show bucket counts for this mode.
+    """
+    Mm = M - 1
+    m1, m2 = len(v1), len(v2)
+    product = m1 * m2
+    if t == 0 and product <= budget:
+        acc = [(a + b) & Mm for a in v1 for b in v2]
+        if stats is not None:
+            stats["buckets"] = 0; stats["chosen"] = 0
+        return acc, M
+
+    mask = (1 << t) - 1
+    i = rng.randrange(product)
+    k = ((v1[i // m2] + v2[i % m2]) & Mm) & mask
+
+    bl = [b & mask for b in v2]
+    surv = []
+    ap = surv.append
+    for i1 in range(m1):
+        a = v1[i1]
+        alo = a & mask
+        for i2 in range(m2):
+            if ((alo + bl[i2]) & mask) == k:
+                ap(((a + v2[i2]) & Mm) >> t)
+
+    if stats is not None:
+        stats["buckets"] = 0; stats["chosen"] = len(surv)
+    if len(surv) > budget:
+        surv = rng.sample(surv, budget)
+    return surv, M >> t
+
+
+ADAPTIVE_THETA = 0   # strength dial for carry_mode="adaptive". Higher = more
+                     # levels treated as "no slack" = more aggressive. Tuned
+                     # against P(deficit = 0), the tail, not the mean deficit.
+
 
 def level_t(pool, M, budget, carry, carry_mode, arity):
     """Bits to clear this level, decided once for the whole pool."""
@@ -75,6 +197,26 @@ def level_t(pool, M, budget, carry, carry_mode, arity):
     if carry_mode == "deferred" and t > int(math.floor(want)):
         if product / (1 << t) < budget:
             t = int(math.floor(want))
+    if carry_mode == "adaptive":
+        # Feedback on observables the algorithm already holds: how many levels
+        # remain (pool size) and how many bits remain (modulus). If the
+        # optimistic remainder still covers the bits left, there is slack and
+        # banking the carry is affordable. If it does not, the current
+        # trajectory cannot reach n and only variance can, so spend.
+        levels_left = 0
+        np_ = len(pool)
+        while np_ > 1:
+            np_ //= arity
+            levels_left += 1
+        per = int(math.floor(math.log2(budget)))
+        slack = levels_left * per - (M.bit_length() - 1) - ADAPTIVE_THETA
+        greedy_t = int(math.floor(total))
+        if slack > 0:
+            t = greedy_t
+            if t > int(math.floor(want)) and product / (1 << t) < budget:
+                t = int(math.floor(want))
+        else:
+            t = greedy_t
     t = max(0, min(t, M.bit_length() - 1))
     return t, total - t
 

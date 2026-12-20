@@ -146,3 +146,387 @@ Consequences, none of them visible until a push was rejected:
 Fixed by setting the refspec and `--unshallow`. The lesson matches 1-17: the
 failure was invisible because nothing checked, and a suppressed error stream
 hid the one signal there was.
+
+## 19. The tracer reimplemented the thing it was tracing (2026-12-19)
+
+`analysis/trace.py` imported only `level_t` and carried its own inline copy of
+the collimation logic. So `bench/benchmark.py`, which traces through it, was
+pinning the tracer's private copy rather than `src/sieve_modes.py`.
+
+Three real perturbations of the production collimate -- removing the bucket
+size-weighting, an off-by-one in the interval range, masking an extra bit --
+all reported "byte-identical behaviour". The harness built to catch behaviour
+changes was structurally blind to them.
+
+Fixed by deleting the duplicate: `collimate` now takes an optional `stats` dict
+and reports its own bucket counts, so there is one code path. Re-recording the
+golden file produced identical traces, which means the two copies had agreed --
+luck, not design.
+
+Same shape as 18: a second implementation nobody was comparing.
+
+## 20. The deficit estimator failed calibration and was gated (2026-12-19)
+
+Replacing max-over-seeds (a biased estimator of a supremum with no stopping
+rule) with extrapolation of the deficit tail. Calibration:
+
+    n=36 L=12 b=18   estimated 2.7e-02   truth 1.56e-02    1.7x high   PASS
+    n=32 L=8  b=64   estimated 4.0e-02   truth <7.5e-04   >53x high    FAIL
+
+Cell B had 0 solves in 4,000 brute-force trials and the estimator claimed "25
+seeds for a success". The difference: cell A had d=1 observed; cell B's lowest
+deficit was 2, so its extrapolation crossed two steps from an innermost ratio of
+1.14x -- a nearly flat tail, which reads as reachable when there is a hard edge
+above 0.
+
+The first version was worse still: averaging ratios across the whole tail
+included the rising part (the distribution is humped, mode near d=2) and
+over-predicted by 16x.
+
+Extrapolation is now REFUSED unless d=1 is observed, which is close to the case
+where it was not needed. Otherwise the rule-of-three bound is reported: no
+model, no fitted constant, no assumption about tail shape.
+
+Worse than the estimator it replaced, because it was confidently wrong rather
+than merely slow.
+
+## 21. Three exact optimisations, verified by the benchmark (2026-12-19)
+
+1.35x to 1.56x faster with the golden traces byte-identical:
+
+- `% M` -> `& (M-1)`, valid because every modulus in both modes is a power of
+  two -- verified across both modes and two configurations, not assumed
+- the bucket key was a lambda costing a Python call per element (7.1% of
+  runtime by profile); inlined, and `// S` became `>> log2(S)`
+- for arity 2 the tensor and the bucketing are fused, so the m^2 intermediate
+  list is never built
+
+Element order within buckets and key insertion order are preserved, so
+`rng.choices` and `rng.sample` draw exactly as before. The benchmark staying
+green is the proof the change is exact rather than plausible.
+
+Not applied: choosing a bucket with probability proportional to its size is
+identical to picking a uniform element and taking its bucket, O(1) instead of
+building cumulative weights. It changes RNG consumption, so it needs a
+distribution test and a deliberate re-baseline -- a different kind of change,
+not mixed into a batch labelled exact.
+
+`remote/dst_run.py` carries its own copy of the simulator by design (one file,
+no dependencies). Verified behaviourally identical to the production module:
+zero mismatches on (solved, sum_t) across 240 trials, six cells, both modes,
+both carry rules, arities 2 and 3.
+
+## 22. The interrupt path discarded the result it was interrupting (2026-12-19)
+
+`remote/dst_run.py` installed a SIGINT handler in the parent only. Ctrl-C
+reaches pool workers too, since they share the process group, so `p.map` raised
+and propagated out of the `with Pool(...)` block before the CSV row was
+written. The L=15 run at n=72 -- 3,600 seeds, 0 solves, ceiling frozen at 67 --
+survived only in the log, and the teardown emitted one BrokenPipeError
+traceback per worker: 950 lines for 28 workers.
+
+Fixed: workers install SIG_IGN for SIGINT so the parent handles it alone, and
+the batch loop catches KeyboardInterrupt, abandons the in-flight batch and
+breaks so the completed portion is recorded. Verified: zero traceback lines and
+a persisted row (`800 seeds, 0 solves, best 41, status=interrupted`).
+
+The defect only appears on interrupt, which is exactly the path that was never
+exercised before being relied on.
+
+## 23. The distribution test's threshold was hair-trigger (2026-12-19)
+
+`mask_fast` reorders RNG consumption, so `bench/benchmark.py` is silent on it
+and a distributional test was needed. The first version compared total-variation
+distance between modes against 3x a single same-mode estimate of the same
+distance. That threshold collapses wherever the schedule is near-deterministic:
+at high budget two mask samples agree almost exactly, the "floor" goes toward
+zero, and any multiple of it goes with it.
+
+It flagged n=24 b=22 L=9 at TV 0.0044 against a floor of 0.0013. Five
+independent mask arms gave same-mode distances of 0.0003, 0.0011, 0.0011,
+0.0017, 0.0018, 0.0020, 0.0020, 0.0023, 0.0031, 0.0034 -- and three mask_fast
+arms gave 0.0014, 0.0038, 0.0051. The flagged value is unremarkable against that
+spread. The threshold was the defect, not the mode.
+
+Replaced with a two-sample chi-square on the per-level t distribution, run with
+three arms per cell: the claim (mask vs mask_fast), a control (mask vs mask,
+null true by construction), and a canary (mask vs a deliberately wrong bucket
+rule that draws uniformly over keys instead of weighted by size). The run fails
+if the claim fires OR if the canary does not.
+
+The canary is the point. CHANGELOG 15 recorded two "BENCHMARK OK" lines that
+certified nothing because the perturbations they were meant to catch had
+silently never applied. A test that cannot demonstrate its own sensitivity
+proves nothing by passing. Measured: claim p 0.770-0.984 across five cells,
+control p 0.523-0.998, canary p 5.9e-38 to 5.9e-84.
+
+## 24. The memory claim was measured at the wrong scope (2026-12-19)
+
+Reported as "32x less memory per collimation, the difference between fitting in
+64 GB and not". The first half is measured and correct (185.5 KiB -> 5.7 KiB at
+n=72, m=64, t=6). The second half does not follow: whole-trial peak improves
+only 1.1x to 1.6x, and the ratio shrinks as n grows. The bucket dict is the peak
+inside one collimation, not the peak of a run.
+
+Per-level instrumentation put the real peak at the level where the budget cap
+first binds while the pool is still wide -- level 3 of 13 in the measured case,
+5.18 MiB against 899 KiB for the leaf pool. See FINDINGS 23.
+
+## 25. The first peak-memory formula was wrong in a way that looked right
+    (2026-12-19)
+
+Proposed `peak = budget * 2^(L-k)` with `k = min j such that 2^(2^j) > budget`,
+checked against one cell (budget 128, L 13) where it was exact, and stated as a
+law. Across budgets 16 to 512 it fails by exactly 2x at 16 and 256 while
+remaining exact at 32 and 128 -- the agreement at 128 was a coincidence of that
+budget, not evidence.
+
+`k` was defined as the first capped level, but the peak can sit at the last
+UNCAPPED level instead, depending on whether squaring or halving dominates at
+the crossing. Corrected to `max over j of 2^(L-j) * min(2^(2^j), budget)`,
+which is exact in 15 of 18 cells and a tight upper bound in the rest.
+
+Checking a closed form against the single cell that motivated it is not a test.
+
+## 26. A hypothesis that could not have been wrong (2026-12-19)
+
+Tested "L_min = ideal levels, +1 only when the ideal schedule has zero
+bit-slack" against eight measured points and scored 5/8, reading it as a near
+miss worth refining.
+
+It was not a near miss. `level_t` caps `t` at `M.bit_length() - 1`, so the
+best-case `sum_t` at the first depth that reaches n bits is exactly n at every
+n. The bit-slack the hypothesis turned on is identically zero by construction.
+The predictor reduced to "ideal + 1 always", which is the hypothesis it was
+meant to improve on, and it scored identically because it WAS that hypothesis.
+
+Printing the quantity being tested is what exposed it: a column of +0 at every
+row. A discriminator that takes one value across the whole sample discriminates
+nothing, however plausible the score it produces.
+
+## 27. Scale-curve points were declared from 64 seeds by max-over-seeds
+    (2026-12-19)
+
+`analysis/scalecurve.py` takes L_min as the first depth at which any of 64 seeds
+solves. That is max-over-seeds with no confidence attached -- the estimator
+replaced for the ceiling work in FINDINGS 14, still in place here -- and 64
+seeds are blind to rates below roughly 4.7e-2, the band the curve's own
+transitions live in.
+
+Re-measurement vindicated every point: solve rates at L = ideal are either 0.47
+to 1.00 or below 1e-3, with nothing between, so 64 seeds separated them. The
+points were right; the method could not have known that.
+
+Added `analysis/sensitivity.py`, which records the seed count and seed base with
+every row, and re-measured all eight cells. Fixed sensitivity is now on record
+rather than reconstructable.
+
+## 28. remote/dst_run.py was outside version control (2026-12-19)
+
+The runner that produced every n=72 figure in `results/` lived in
+`~/math/remote/`, one directory above the repository, and was never committed.
+Results recorded in the repository were not reproducible from the repository.
+Copied to `remote/`, verified byte-identical to the copy that ran.
+
+The n=72 L=15 row now carries 3,600 seeds (bound 8.33e-04), replacing an
+800-seed interrupted row and a 600-seed re-run. `results/README.md` records that
+the row was transcribed from the dst console rather than copied from dst's own
+CSV, and gives the scp command to replace it with the authoritative file.
+
+## 29. The scale-curve threshold was presented as a model parameter (2026-12-19)
+
+FINDINGS 25 reported `L_min = ideal(n)` or `ideal(n) + 1` on a threshold near
+0.37 as a one-parameter model against a two-parameter fit, without checking how
+the threshold quantity behaves as n grows.
+
+It is bounded. `spare = (2 - n) mod 6` exactly (verified n=16 to 512), while
+productive levels grow like n/6, so spare per level falls monotonically to zero
+and the threshold is crossed once and never recrossed. For all n >= 80 the rule
+is `L_min = ideal(n) + 1` with no parameter at all, and the threshold only
+separates n = 16, 24, 40.
+
+Also corrected the normalization: counting full-rate levels rather than all
+productive levels widens the class gap from 1.21x to 1.38x on the same points.
+Both give identical predictions through n=257, so the choice affects confidence
+in the threshold, not any prediction.
+
+## 30. The cliff was a budget-64 artefact (2026-12-19)
+
+FINDINGS 25 reported solve rates at L = ideal as either 0.47-1.00 or below 1e-3,
+"four orders apart with no measured point between", and built both the threshold
+and the argument that 64 seeds had been sufficient on that gap.
+
+The gap is specific to budget 64. At budget 128, n=48 L=10 solves at 0.020 --
+inside the supposed empty band -- and the 2.33 threshold predicts it does not
+solve. The threshold is too strict there, and the dichotomy that justified cheap
+classification does not hold at that budget.
+
+Consequence: the sensitivity argument in CHANGELOG 27 is narrower than written.
+It establishes that the budget-64 points were safe, not that max-over-64-seeds
+is safe in general. At budget 128 the method would have classified n=48 L=10 by
+coin flip (P(0 solves in 64 | rate 0.02) = 0.274).
+
+The arithmetic results are untouched: `spare = (c - n) mod log2(budget)` with
+`c` derived, spare bounded, and `L_min = ideal(n) + 1` asymptotically at every
+budget. Only the classifier and the claimed ease of classification are affected.
+
+## 31. Loss was measured against the wrong baseline (2026-12-19)
+
+The per-level shortfall was measured as `2*log2(budget/m)`, charging every
+capped level for the gap between its survivor count and the full budget. But the
+ideal schedule's own `m` at the first capped level is 16, not the budget -- that
+is the `0, 0, 2` prefix that sets the cadence. So every run was charged a
+constant 4 bits for the ideal schedule's own design.
+
+Mean total loss 6.79 bits against a mean deficit of 0.46 bits, a 15x gap, of
+which 4 bits was the baseline. Re-measured against the ideal schedule's per-level
+`m`, mean loss at n=40 b=64 L=10 falls from 6.788 to 2.788.
+
+With the baseline fixed, the accounting closes exactly:
+`deficit = loss + carry_final - spare`, max residual 0.000 over 250 seeds in each
+of four cells. See FINDINGS 26.
+
+Two further errors fall out of the same fix. The independence convolution of
+per-level losses was wrong because `loss` and `carry_final` are anti-correlated
+(-0.38 to -0.88), so the sum is much more concentrated than independence
+predicts, and the model compressed every rate toward the middle. And the ratio
+loss/deficit was reported per cell as if it were a conversion factor (5.97, 9.69,
+0.54, 1.29, 36.64); it is not, because deficit is censored at zero for runs that
+solve, so the ratio diverges exactly where the cell is easy.
+
+## 32. A bounded quantity was generalised into an asymptotic law (2026-12-19)
+
+FINDINGS 25a reported `L_min = ideal(n) + 1` for all n >= 80 with no free
+parameter, on the grounds that spare per level falls to zero as n grows. The
+discriminating cell, n=80 at budget 64, was measured on dst at 600 seeds:
+L=17 gives 0 solves with best sum_t 77/80, L=18 solves at 0.562. L_min is
+ideal + 2, so the rule fails where it was claimed to be parameter-free.
+
+The mistake is structural rather than arithmetic. `spare` is bounded in
+0..log2(budget)-1 by construction; total loss is about 0.9 bits per level and
+grows linearly with depth. The derivation treated spare as the quantity
+absorbing shortfall, which holds while loss is a few bits and fails once loss
+exceeds the bound. Spare governs small n; loss governs the asymptotics.
+
+Measured slope across n = 16 to 80 is 0.1875 levels per bit, i.e. 5.333 realised
+bits per level against 6.000 ideal. `floor(3n/16)+3` therefore has a derivable
+slope, `n / (log2(budget) - net loss per level)`, and was never two arbitrary
+parameters -- the fit encoded the quantity the derivation omitted.
+
+Three claims in FINDINGS 25a are withdrawn: the asymptotic +1 rule, its
+budget-independence, and the framing of the threshold as a one-parameter model
+beating a two-parameter fit. The threshold's local predictions stand, including
+the confirmed positive at n=72 L=14 budget 128 (0.805).
+
+## 33. The lambda growth fit compared schedules, not depths (2026-12-19)
+
+FINDINGS 27 fitted lambda against productive level count across six cells,
+got 0.0487*L, and concluded total loss is quadratic in depth -- which implies a
+ceiling on n at fixed budget.
+
+The per-level profile shows the fit is confounded. Loss at level 3 is 1.28 bits
+at n=40 and 0.29 bits at n=24, so each cell has its own schedule and comparing
+lambda across cells mixes the depth effect with the schedule effect. Within a
+single run the lossy-level envelope DECLINES with depth (1.28, 0.75, 0.47,
+0.23), which points toward lambda saturating rather than growing.
+
+The quadratic, its discriminant, and the predicted wall at n ~ 187 are
+therefore unsupported pending a profile at depth. The L_min predictions it
+produced were accurate to within 0.8 levels across nine points, so the form may
+still be right; the evidence offered for it was not.
+
+Instrument added rather than another fit: `dst_cells.py --loss` records loss by
+level index. The aggregate hid the alternation entirely.
+
+## 34. Each form was extended past its range, then the extension's failure was
+    recorded as a defect in the form (2026-12-19)
+
+A pattern across FINDINGS 25 through 28 rather than a single error.
+
+The spare threshold classified eight cells correctly and was reported as a
+one-parameter model beating a two-parameter fit. The quadratic predicted L_min
+to within 0.8 levels at nine points including n=80. The Poisson form gives the
+solve rate to within 0.03 wherever the mean deficit is under about 1 bit. Every
+one of those is a real result over a measurable range.
+
+Each was then extended -- the threshold to all n, the quadratic's mechanism to
+all depths, the cheap-classification argument to all budgets -- and each
+extension failed. The failures were logged as defects in the ideas, which
+understates what held and overstates what broke. FINDINGS 29 restates them as a
+regime map with the dispersion gate deciding which applies, and the gate is
+measurable from the same seeds that measure the rate.
+
+The substantive corrections stand: the asymptotic +1 rule is false (CHANGELOG
+32), the lambda-growth evidence is confounded (CHANGELOG 33), and cheap
+classification is budget-64-specific (CHANGELOG 30). What changes is the
+framing of what those corrections cost.
+
+## 35. Every L_min in the project was measured under one carry policy
+    (2026-12-20)
+
+`analysis/scalecurve.py` hardcodes `deferred`, and `remote/dst_cells.py`
+defaults to it, so the scale curve, the n=72 bounds and the n=80 discriminating
+cells are all L_min under deferred carry. No comparison against greedy was run
+at any of them.
+
+Deferred then lost by 26x at n=48 b=128 L=10, 0.0232 against 0.6092 over 4,000
+seeds each. A policy difference of that size invalidates any cell recorded as
+unsolvable on deferred evidence alone, including n=80 L=17 (0 of 600) and
+n=72 L=15 (0 of 3,600).
+
+FINDINGS 29's dispersion gate took that same cell as its main evidence and is
+reduced from a classification of cells to a description of distributions.
+
+Not yet known whether the curve moves: n=32 b=64 L=8 resists greedy as well
+(0 of 2,000, minimum deficit 1). The decisive cell is n=80 L=17.
+
+RESOLVED 2026-12-20: n=80 L=17 gives 0 of 600 under greedy and under adaptive
+theta=+4, best sum_t 78/80 against deferred's 77/80. L_min(80) = 18 under both
+policies, so the curve does not move at that n and the CHANGELOG 32 refutation
+stands. The policy difference remains real at n=48 b=128 (26x) but changes the
+rate within a level rather than which level is first to solve. The lineage is
+still deferred-only and verified against greedy at one n.
+
+## 36. Three explanations offered for the same offset, two refuted (2026-12-20)
+
+The one-level offset between the mechanism's predicted L_min and the measured
+value was explained three times in one sitting.
+
+First as a constant, from deficit censoring: the mean trajectory reaching n
+leaves half the runs short, margin is needed, margin is sub-level, levels are
+indivisible, so the correction is exactly one. Refuted by the margin table --
+two of nine cells need no correction at all, so it is not constant.
+
+Then as conditional on margin at the root, which separates the classes cleanly
+and gives 9/9. That part holds, as a fit.
+
+Then as the dispersion gate of FINDINGS 29, on the theory that the extra level
+drops the mean deficit below it. Refuted: predicted mean deficit at the root
+overlaps completely between the two classes, 0.00-9.82 against 0.64-6.96. The
+quantity was also built wrong -- `f(p)` already subtracts loss and carry, so
+adding spare double-counts and the result is zero at the root by construction,
+which is the CHANGELOG 26 error again.
+
+What stands is the margin rule as an empirical correction with no derivation.
+Recorded as such. The pattern worth naming is not any one of these: it is
+treating each successive fit as the explanation rather than as one update to
+the signal, which is what produced three stories for one offset.
+
+## 37. A predicted OOM was run anyway (2026-12-20)
+
+FINDINGS 23 gives peak live elements as
+`max over j of 2^(L-j) * min(2^(2^j), budget)`, measured and exact in 15 of 18
+cells. A loss profile at n=108 L=23 with `--procs 27` needs 67 GiB by that
+formula against 64 GB of RAM, and was queued without the formula being applied.
+It died with BrokenPipeError in every worker, which is the OOM killer taking the
+parent.
+
+The formula was derived in this project, recorded in this document, and not
+consulted when sizing the run that it predicts the failure of.
+
+n=98 L=21 did not print either, at a nominal 17 GiB for 27 workers, so 40 B per
+element underestimates real usage: it counts pool elements and not the
+per-collimation bucket dict or Python object overhead.
+
+`remote/dst_cells.py` should refuse a cell whose predicted peak times the
+process count exceeds available memory. Not yet implemented.
