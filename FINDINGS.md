@@ -1006,6 +1006,14 @@ at L = ideal, replaying the same seed window and extending it:
   n=72 L=15      0/3600  rate < 8.3e-04
 ```
 
+> **Corrected by CHANGELOG 39.** The band is populated. At n=28 budget=16 L=10,
+> 1,500 seeds give deferred 0.0120 +/- 0.0028, greedy 0.0687 +/- 0.0065 and
+> gradient 0.0650 +/- 0.0039 -- all between 1e-3 and 0.47. A cell at 0.012 reads
+> as zero solves 9% of the time at 200 seeds and 30% at 100, so the
+> few-seeds-suffice argument holds only where the gap holds, and the gap was
+> what it was used to establish. The paragraph below describes where
+> measurements had been taken, not a property of the system.
+
 Nothing in the band 64 seeds is blind to. The rates are either near-certain
 (0.47 to 1.00) or below 1e-3, four orders apart with no measured point between,
 so separating them takes very few seeds and the original 64 were sufficient by
@@ -1365,6 +1373,11 @@ fitted slope, and it is the first form here that could survive past n=80.
 
 ### 28. Per-level loss alternates with a declining envelope
 
+> **Qualified by FINDINGS 40.** The alternation is not a fixed property. At
+> budget 64 the off-parity levels carry real loss at shallow depth (0.278 and
+> 0.341 at L=6 and 7) and fall to near zero by L=12 (0.0006 to 0.0109). The
+> clean alternation holds at depth, not everywhere.
+
 Adding a loss-profile instrument to `remote/dst_cells.py` (`--loss`) shows that
 per-level loss is not uniform. At n=40, L=10, budget 64, 120 seeds:
 
@@ -1455,6 +1468,14 @@ been to extend each one past its range and then record the failure as a defect
 in the idea rather than in the extension.
 
 ### 30. The loss profile is one shape stretched over depth; the wall is gone
+
+> **Corrected by FINDINGS 40.** All three cells here are L >= 15, on the far
+> side of a saturation. The first lossy level rises with depth and pins at
+> exactly 2.0 only from about L=13 onward (0.132, 0.302, 0.882, 1.222, 1.860 at
+> L = 6, 7, 9, 10, 12), and the alternation is itself depth-dependent: at L=6
+> and 7 both parities lose. "One shape stretched over depth" describes the deep
+> cells, which are the only ones that were measured. The collapse is real within
+> that range and does not extend below it.
 
 Measured on dst, budget 64, 300 seeds per cell, at L = 15, 16 and 18. The
 per-level profile alternates as FINDINGS 28 found at shallow depth, and the
@@ -1889,7 +1910,133 @@ n=257 at budget 1024 needs L around 29, which is 2^12 times the frontier cell's
 work, so roughly 30,000 hours. It is unreachable on this hardware and does not
 become reachable by waiting.
 
+> **Amended by FINDINGS 39.** The frontier cell is n=136 at budget 1024 **L=18**,
+> not L=16. L=16 has capacity 126 against n=136, so it is ten bits short before
+> any loss and its null is structural. The run that was executed tested the wrong
+> cell.
+
 What this makes possible is a terminal evidence piece: run the frontier cell,
 n = 136 at budget 1024, and the predictor either holds at 1.7x the largest n it
 was fitted on or it does not. That is the strongest test available, it is known
 in advance to be the strongest available, and nothing beyond it can be measured.
+
+
+### 39. L_min is capacity arithmetic; the predictor's four constants were
+### encoding it for one budget
+
+The schedule's loss-free capacity is computable directly. Vector length starts at
+2 and squares until the budget caps it, so each level's ideal `t` follows from
+`budget` alone:
+
+| budget | schedule head | capacity(L) |
+| --- | --- | --- |
+| 16 | 0, 0, 4, 4, 4, ... | 4L - 8 |
+| 64 | 0, 0, 2, 6, 6, ... | 6L - 16 |
+| 256 | 0, 0, 0, 8, 8, ... | 8L - 24 |
+| 1024 | 0, 0, 0, 6, 10, 10, ... | 10L - 34 |
+
+The rule is then **the smallest L with `capacity(L) - n > total_loss`**, where
+total loss is the measured per-level loss times the productive depth. It
+reproduces all nine measured L_min at budget 64 -- 16:6, 24:7, 32:9, 40:10,
+48:12, 56:13, 64:15, 72:16, 80:18 -- with no `LEVEL_OFFSET`, no `PREFIX_BITS`,
+no `CARRY` term and no `FLIP_THRESHOLD`. Those four constants in
+`analysis/predict.py` were a budget-64 encoding of this arithmetic, which is why
+two of them had no derivation and one had two refuted explanations behind it
+(CHANGELOG 36).
+
+Outside budget 64 it is right on 8 of 9 measured cells, including every budget-32
+null and the frontier cell. The exception is instructive rather than incidental:
+
+| cell | spare | mean loss | rule | measured |
+| --- | --- | --- | --- | --- |
+| n=28 b=16 L=10 | +4 | 4.81 | fail | 0.0120 |
+| n=48 b=128 L=10 | +2 | 1.76 | solve | 0.0232 |
+
+Both sit within a bit or two of the threshold, and both have rates of a few
+percent. The rule compares spare against the loss's **mean**, so it predicts
+whether the median run clears, and near the threshold the rate is set by the
+lower tail of the loss distribution instead. That is already solved exactly:
+`P(l + c <= spare)` reproduces every measured rate (FINDINGS 29, the table at
+line 1248). The capacity rule is that identity with the mean substituted for the
+distribution. It classifies cells away from the threshold and says nothing about
+the rate near it, which is the same band CHANGELOG 39 shows is populated.
+
+**The frontier cell was tested at the wrong L.** n=136 at budget 1024 has
+capacity 126 at L=16 -- ten bits short of n before any loss at all -- so the
+200-seed null there was structural and carries no information about the
+predictor. Capacity is 136 at L=17, exactly n, against 2.59 bits of measured
+loss, so that fails too. The first L with room is 18, at capacity 146 and spare
+10 against loss 2.59.
+
+The measured profile at n=136 L=17 budget 1024 settles the earlier inference
+against it: lambda is 0.1849 over 14 productive levels, total loss 2.59 bits. The
+figure of lambda >= 1.43 inferred from L=16's best sum_t of 120/136 was wrong by
+nearly eightfold, because it charged a structural shortfall to loss. Lambda does
+not rise with n at high budget; the capacity ran out.
+
+Prediction, untested and falsifiable: **n=136 at budget 1024 solves at L=18 and
+not at L=17.** Spare 10 against mean loss 2.59 is a wider margin than n=80 L=18
+at budget 64 (spare 12, loss 8.81, rate 0.562), so the rate should be high.
+
+
+### 40. Lambda averages three mechanisms, and each behaves differently
+
+`lambda = total loss / productive levels` is one number over a profile that is
+not one thing. Measuring budget 64 at eight depths, 300 seeds each, separates
+three mechanisms.
+
+**The first lossy level saturates.** It rises with depth and pins at exactly 2.0:
+
+| L | 6 | 7 | 9 | 10 | 12 | 15 | 16 | 18 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| first lossy level | 0.132 | 0.302 | 0.882 | 1.222 | 1.860 | 2.000 | 2.000 | 2.000 |
+
+2.0 bits means `m` bottoms out at exactly 32, half the budget, and that is a
+feedback bound rather than a coincidence: once `m` reaches 32 the product is
+1024 and `want` falls to 4 instead of 6, so the schedule adapts and the fall
+stops. The ceiling is set by the budget, which is why it is exact and why it is
+the same in every deep cell. **It is not a per-budget constant.** At budget 256
+it reads 0.4523 at L=9 and 1.0064 at L=13; at budget 1024, 0.2143 at L=9 and
+1.3713 at L=17. Only the deep cells are saturated, and FINDINGS 30 measured only
+deep cells.
+
+**The parity structure changes with depth.** At L=6 and 7 both parities carry
+loss (0.278, 0.341 on the off-parity levels). By L=12 the off-parity levels are
+0.0006, 0.0050, 0.0072, 0.0109 -- effectively zero. So the fraction of levels
+that lose is a function of depth, not a property of the rule.
+
+**The envelope is linear in log2(pool size) at that level**, with a slope that
+depends on the budget. Fitting `loss = a + b*log2(pool)` over the lossy levels
+after the first:
+
+| cell | points | a | b | SSE |
+| --- | --- | --- | --- | --- |
+| n=64 b=64 L=15 | 5 | 0.1255 | 0.1226 | 0.0034 |
+| n=72 b=64 L=16 | 6 | 0.1115 | 0.1199 | 0.0020 |
+| n=80 b=64 L=18 | 7 | 0.0988 | 0.1048 | 0.0014 |
+| n=72 b=256 L=13 | 4 | 0.0610 | 0.0617 | 0.0009 |
+| n=136 b=1024 L=17 | 6 | 0.0502 | 0.0255 | 0.0006 |
+
+`pool` is the pool size at that level, and the quantity is not incidental:
+`level_t` schedules `t` from `min(len(v) for v in pool)`, the same minimum the
+loss instrument measures, so the dependence on pool size is the algorithm's own
+and not a measurement artifact.
+
+The slope decays with budget but **not at one rate**: 0.7303 per doubling from
+64 to 256, then 0.6422 from 256 to 1024. Three budgets give that a residual, and
+the residual is 12%. Any claim of a single geometric decay rests on one of those
+two intervals. `a` also drifts downward with depth within budget 64 (0.1255,
+0.1115, 0.0988), and over this narrow range of `log2(pool)` the two parameters
+are correlated, so the fits cannot separate them.
+
+**Consequence for the lambda fit.** `lambda(p) = 0.32105*ln(p) - 0.3284` (SSE
+6.3x better than linear, FINDINGS 27) is the average of a saturating term, a
+parity structure that changes with depth, and an envelope linear in log pool. A
+logarithm is what that average looks like. The fit is not wrong about the
+average; it is silent about all three components, and `analysis/predict.py`
+consumes the average. The components move independently, so the fit should be
+expected to hold where it was measured and not to extrapolate.
+
+Scope: budget 64 at eight depths, budgets 256 and 1024 at two depths each,
+arity 2, mask, deferred carry throughout. Nothing here is measured under any
+other carry policy, and standing item 35 applies.

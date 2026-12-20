@@ -51,25 +51,52 @@ pool and not inside collimation.
 **4. A floor on depth.** `ideal_levels(n) <= L_min` at all nine measured points,
 tight at three. Below the floor a solve is arithmetically impossible: at n=72,
 L=14 has a best-case `sum_t` of 68 against 72 needed, so no sampling is
-informative there.
+informative there. This is capacity arithmetic and it is cheap to check, which
+makes it cheap to forget: the frontier run at n=136 budget 1024 L=16 has capacity
+126 against n=136 and was queued for 200 seeds and 11 hours anyway (CHANGELOG 40).
 
 ## Measured laws, one fitted parameter or fewer
 
-**5. Per-level loss is logarithmic in depth.** `lambda(p) = 0.321*ln(p) - 0.328`,
-fitted over nine depths, SSE 6.3x lower than a linear fit. The per-level profile
-alternates and its envelope is self-similar: three depths collapse onto one curve
-when position is normalised, mean spread 0.103 bits.
+**5. Per-level loss is logarithmic in depth, as an average.**
+`lambda(p) = 0.321*ln(p) - 0.328`, fitted over nine depths, SSE 6.3x lower than a
+linear fit. The envelope is self-similar **among deep cells**: three depths
+collapse onto one curve when position is normalised, mean spread 0.103 bits.
 
-**6. L_min from the mechanism.**
+That average covers three mechanisms that move independently (FINDINGS 40). The
+first lossy level saturates, rising 0.132 -> 1.860 over L = 6 to 12 and pinning
+at exactly 2.0 from L=15 -- a feedback bound, since `m` reaching half the budget
+makes the schedule adapt and stops the fall. The alternation is depth-dependent:
+both parities lose at L=6 and 7, only one by L=12. The envelope is linear in
+`log2(pool)` with a budget-dependent slope that decays at 0.73 then 0.64 per
+doubling, which is a 12% residual rather than one rate. A logarithm is what the
+average of those looks like; the fit is silent about each of them, and
+`analysis/predict.py` consumes the average.
+
+**6. L_min is the depth floor plus the loss.** Result 4 gives the floor:
+`capacity(L)`, the loss-free total of per-level `t`, follows from the budget
+alone, since vector length starts at 2 and squares until the cap binds. Result 5
+gives the loss. The rule is
+
+    L_min = smallest L with capacity(L) - n > total_loss(L)
+
+Exact at all nine measured n from 16 to 80 at budget 64, and correct on 8 of 9
+measured cells at budgets 16, 32, 128 and 1024. It carries **no** fitted
+structural constants: the `prefix`, `carry`, `+2` level offset and ~4-bit margin
+threshold of the earlier form were a budget-64 encoding of this same arithmetic,
+which is why two of them had no derivation and one had two refuted explanations
+behind it (CHANGELOG 36, FINDINGS 39).
+
+The one miss is a cell two bits from the threshold whose rate is 0.012. The rule
+compares spare against the loss's **mean**, so it predicts whether the median run
+clears and is silent about the rate near the threshold, where the lower tail of
+the loss distribution decides. Result 2's `P(l + c <= spare)` rates those exactly.
+**The rule classifies; it does not rate.**
+
+Superseded form, kept because `analysis/predict.py` still implements it and its
+selftest is a regression guard:
 
     L_min = root(f, n) + 2 + [margin < ~4 bits],
     f(p)  = p*log2(budget) - lambda(p)*p + prefix - carry
-
-Exact at all nine measured n from 16 to 80. Implemented in `analysis/predict.py`
-with a selftest. Above n ~ 113 the margin branch is unreachable and it reduces to
-`root + 3` with no free parameter. The threshold is bracketed by (2.91, 5.04) on
-two cells and **has no derivation** -- two explanations were tested and refuted
-(CHANGELOG 36).
 
 ## Method
 

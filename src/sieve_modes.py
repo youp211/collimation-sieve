@@ -180,6 +180,10 @@ def collimate_fast(v1, v2, M, budget, rng, t, stats=None):
     return surv, M >> t
 
 
+ADAPTIVE_LAMBDA = 0.0  # per-level expected loss used by carry_mode="gradient".
+                       # The effective bias is levels_left * ADAPTIVE_LAMBDA,
+                       # so the correction scales with levels remaining instead
+                       # of being one constant for the whole run.
 ADAPTIVE_THETA = 0   # strength dial for carry_mode="adaptive". Higher = more
                      # levels treated as "no slack" = more aggressive. Tuned
                      # against P(deficit = 0), the tail, not the mean deficit.
@@ -210,6 +214,27 @@ def level_t(pool, M, budget, carry, carry_mode, arity):
             levels_left += 1
         per = int(math.floor(math.log2(budget)))
         slack = levels_left * per - (M.bit_length() - 1) - ADAPTIVE_THETA
+        greedy_t = int(math.floor(total))
+        if slack > 0:
+            t = greedy_t
+            if t > int(math.floor(want)) and product / (1 << t) < budget:
+                t = int(math.floor(want))
+        else:
+            t = greedy_t
+    if carry_mode == "gradient":
+        # Same feedback as "adaptive", with the optimistic term corrected. A
+        # remaining level does not deliver `per` bits, it delivers about
+        # (per - lambda): the loss is measured, not assumed away. The bias is
+        # therefore levels_left * lambda, which shrinks as levels run out,
+        # rather than one constant applied at every depth.
+        levels_left = 0
+        np_ = len(pool)
+        while np_ > 1:
+            np_ //= arity
+            levels_left += 1
+        per = int(math.floor(math.log2(budget)))
+        cap = levels_left * (per - ADAPTIVE_LAMBDA)
+        slack = cap - (M.bit_length() - 1)
         greedy_t = int(math.floor(total))
         if slack > 0:
             t = greedy_t

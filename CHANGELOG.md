@@ -530,3 +530,164 @@ per-collimation bucket dict or Python object overhead.
 
 `remote/dst_cells.py` should refuse a cell whose predicted peak times the
 process count exceeds available memory. Not yet implemented.
+
+## 38. A better estimate inside a wrong decision rule (2026-12-20)
+
+`carry_mode="adaptive"` computes `slack = levels_left * per - bits_remaining -
+theta`, where `per = floor(log2 budget)`. The first term assumes every remaining
+level delivers `per` bits with no loss. Lambda is measured, so the honest
+capacity is `levels_left * (per - lambda)`: the correction is `levels_left *
+lambda`, which scales with levels remaining rather than being one constant.
+`carry_mode="gradient"` implements that, with lambda supplied by `--lam`.
+
+It is a strictly better estimate of slack and it loses. At n=28 budget=16 L=11,
+800 paired seeds, the cell where `lambda/per` is largest at 0.135 and therefore
+the most favourable cell the measured lambda values offer:
+
+| policy | rate | +/- |
+| --- | --- | --- |
+| deferred | 0.580 | |
+| gradient (lam=0.0689) | 0.655 | |
+| adaptive (theta=0) | 0.655 | |
+| gradient (lam=0.5399) | 0.6525 | 0.0168 |
+| greedy | 0.7600 | 0.0151 |
+
+greedy - gradient = +0.1075 +/- 0.0226, a 4.8 SE gap. Confirmed at the other two
+cells of the same family against gradient at 4,000 seeds: L=10 gradient 0.0650,
+L=12 gradient 0.8900, with greedy ahead at both.
+
+**Every policy that ever defers loses to the one that never does.** The ordering
+is monotone in how often the policy banks the carry. Replacing the optimistic
+capacity term with the measured one moved gradient from adaptive's 0.655 to
+0.6525 -- no improvement -- because the quantity being estimated is not what
+costs. What costs is the `slack > 0 -> consider deferring` branch itself, and a
+more accurate slack makes that branch fire more correctly, not less often.
+
+The defect is the inference, not the code: a term in the rule was known to be
+wrong, was corrected, and the correction was expected to help on that basis
+alone. No measurement supported the step from "this term is inaccurate" to
+"fixing it improves the outcome". The policy ranking at this cell was already
+measured and already said that deferring loses.
+
+Two correctness properties do hold, and were checked: gradient reduces exactly
+to adaptive as lambda -> 0 (131/200 identical at lam=0.0689), and the mode is
+recorded as `gradient:<lam>` so the resume key separates lambda values -- the
+same key collision that was fixed once for `--theta` and recurred here.
+
+Scope: budget 16 only, n=28 only, arity 2, mask. The result is not claimed at
+large n or large budget, where lambda is not yet measured. If lambda at n=136
+really is near 1.43 against per=10, `lambda/per` there is 0.143 -- above this
+cell's 0.135 -- and the comparison is worth repeating rather than assumed to
+carry.
+
+## 39. The seed-count argument assumes the gap it relies on (2026-12-20)
+
+`remote/dst_cells.py`'s module docstring justifies classifying cells at a few
+hundred seeds: measured rates at L = ideal are "either 0.47-1.00 or below 1e-3,
+with nothing between", so "seeing zero solves at a true rate of 0.4 has
+probability 1e-44 at 200 seeds."
+
+The arithmetic is right and the premise is false. At n=28 budget=16 L=10, 1,500
+seeds:
+
+| policy | solves | rate |
+| --- | --- | --- |
+| deferred | 18/1500 | 0.0120 +/- 0.0028 |
+| greedy | 103/1500 | 0.0687 +/- 0.0065 |
+| gradient (lam=0.5399) | 260/4000 | 0.0650 +/- 0.0039 |
+
+All three sit inside the band claimed to be empty: 12 to 69 times above 1e-3 and
+far below 0.47. This is the second budget at which the band is populated --
+CHANGELOG 30 found n=48 budget=128 L=10 at 0.020 after the cliff was declared
+budget-64-specific.
+
+The argument is circular. The relevant failure is not missing a rate of 0.4, it
+is missing a rate of 0.012, and `(1-0.012)^200 = 0.089`: a cell in this band
+reads as zero solves about one time in eleven at 200 seeds, and about three
+times in ten at 100. The 1e-44 figure is computed at a rate the band's inhabitants
+do not have, so it bounds nothing about them. Low seed counts are safe only
+where the gap holds, and the gap is what they were used to establish.
+
+This also explains a wrong statement made while measuring it: deferred at this
+cell was read as 0.000 from 0/100 seeds and described as failing outright where
+greedy solves. At a true rate of 0.0120 that observation has probability 0.30.
+The conclusion drawn from it -- that L_min is policy-dependent at this cell --
+was wrong; L_min is 10 under both, with greedy 5.7x the rate.
+
+What is NOT affected: cells measured at 600+ seeds, and the 0/600 results at
+n=80, which bound the true rate under 0.005 and remain decisive. What IS
+affected: any cell classified at 200 seeds or fewer whose true rate could lie
+between 1e-3 and 0.05. The docstring's claim should be narrowed to the seed
+counts that support it, and `--seeds 200` should not be used to call a cell
+unsolvable.
+
+Standing items 35 (every L_min measured under deferred) and 30 (the cliff is
+budget-specific) are both downstream of the same habit: a classification taken
+as structural when it was a summary of where measurements had been taken.
+
+## 40. A structural shortfall was charged to the loss law (2026-12-20)
+
+The frontier run tested n=136 at budget 1024 with L=16 and got 0/200 with best
+sum_t 120/136. That was read as evidence against the predictor, and the deficit
+was converted into an implied lambda of 1.43 or more at p=14 -- three to seven
+times what any additive or multiplicative reading of the measured lambda gives.
+A budget-1024 lambda rising with n, against small-n measurements showing it
+falling with budget, was then treated as the open puzzle and drove two further
+runs.
+
+The schedule's loss-free capacity at budget 1024 with L=16 is 126 bits. n is 136.
+**The cell is ten bits short before any loss exists**, so its null says nothing
+about lambda, and no lambda would have made it solve. Capacity reaches 136 at
+L=17 and 146 at L=18.
+
+The measured profile confirms it: n=136 L=17 budget 1024 gives lambda 0.1849 over
+14 productive levels, total loss 2.59 bits. The inferred 1.43 was wrong by nearly
+eightfold. Lambda does not rise with n at high budget.
+
+The arithmetic needed was four lines and existed implicitly in `ideal_m_seq`,
+which `remote/dst_cells.py` already calls on every loss run. It was not applied
+when choosing the cell, and the resulting gap was attributed to the quantity
+under study rather than to the choice of cell -- the same shape as CHANGELOG 37,
+where a memory formula derived in this project was not consulted before queueing
+the run it predicts the failure of.
+
+Downstream: FINDINGS' closing claim that the frontier cell is the terminal
+evidence piece is amended, since the cell that was run is not that cell. The
+replacement is n=136 at budget 1024 L=18. At 27 procs it needs about 45 hours
+for 200 seeds and about 7 for 30, and 30 suffices if the rate is as high as the
+margin suggests.
+
+What came out of it is in FINDINGS 39: capacity arithmetic reproduces all nine
+measured L_min at budget 64 and 8 of 9 cells elsewhere, with none of
+`predict.py`'s four budget-64 constants. The defect produced a simplification,
+which does not make the inference less wrong.
+
+## 41. A shape was called depth-invariant from cells all on one side of a
+## saturation (2026-12-20)
+
+FINDINGS 30 concluded that the loss profile is "one subsystem stretched over the
+available depth, not a new regime at depth," from three cells at L = 15, 16 and
+18 whose normalised envelopes collapse to a mean spread of 0.103 bits. The
+collapse is real. The conclusion drawn from it is not.
+
+All three cells sit past a saturation. Measuring budget 64 at L = 6, 7, 9, 10
+and 12 gives first-lossy-level losses of 0.132, 0.302, 0.882, 1.222 and 1.860
+against the 2.000 that holds from L=15 on. The quantity rises monotonically and
+pins at a ceiling the budget sets. Three samples taken above the ceiling cannot
+distinguish a constant from a saturating function, and the same note recorded
+"level 3 is exactly 2.0000 in all three cells" as evidence of invariance when it
+was evidence of saturation.
+
+The alternation was generalised the same way. At L=6 and 7 the off-parity levels
+carry 0.278 and 0.341; by L=12 they are 0.0006 to 0.0109. The clean alternation
+is a deep-cell property.
+
+Cost: the two-subsystem decomposition built on this treated the first term as a
+per-budget constant. It is not -- budget 256 gives 0.4523 at L=9 and 1.0064 at
+L=13 -- and a total-loss form using it overshot every measured total by +0.15 to
++0.46, one-sided, before the shallow cells were run.
+
+The shallow cells cost 21 seconds on four cores. The deep cells they correct
+cost 528 seconds on 27. Nothing prevented running them first except that the
+question was framed as "does the shape hold deeper" rather than "where does it
+start."

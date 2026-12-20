@@ -23,6 +23,8 @@ cryptography. It is a learning artifact plus a reusable measurement harness.
 | `analysis/fitlib.py` | Crossing estimators. `strict_crossing` refuses an inadequate grid rather than returning a biased number. |
 | `analysis/gridtest.py` | Grid-sensitivity harness: same seeds, two budget grids, measures the disagreement. |
 | `analysis/test_estimators.py` | Validation gate against synthetic data whose true crossing is known by construction. |
+| `analysis/predict.py` | The L_min rule in code, with a selftest over the nine measured cells. Every constant is measured, not fitted to L_min. |
+| `analysis/feasible.py` | Reachable frontier from the measured cost and memory laws: largest n at each budget for a stated RAM, wall clock and process count. |
 | `remote/dst_cells.py` | Cell classifier for dst. Imports `sieve_modes` from its own directory rather than embedding a copy. |
 | `remote/dst_cells.py --loss` | Per-level loss profile, the cheap measurement the L_min predictor is built from: 300 seeds, no rare event. |
 | `remote/dst_cells.py --sweep` | Runs several carry policies in turn on the same cells, each with the full process count. |
@@ -105,9 +107,21 @@ The discipline follows from the taxonomy:
 Turning knobs is the work. Knowing which kind you are turning is what keeps the
 answers honest, and that part is the same whatever is being measured.
 
-## Three methodological lessons
+## Four methodological lessons
 
-The newest one first, because it decided the most: **when a quantity cannot be
+The newest first, because it has now cost two runs: **check the arithmetic you
+already derived before buying compute.** A memory formula derived here predicts
+that n=108 L=23 at 27 processes needs 67 GiB against 64 GB; the run was queued
+anyway and died with the OOM killer in every worker (CHANGELOG 37). A capacity
+formula implicit in `ideal_m_seq`, which the loss harness calls on every run,
+says n=136 at budget 1024 with L=16 is ten bits short of n before any loss
+exists; that cell was queued for 200 seeds and ran for eleven hours, and its null
+was then read as evidence against the loss law and drove two further runs
+(CHANGELOG 40). Both formulas were in this repository, in writing, when the runs
+were sized. The cost of checking is four lines; the cost of not checking was a
+day of compute and a wrong inference about the quantity under study.
+
+Next, because it decided the most: **when a quantity cannot be
 measured where it matters, change the axis rather than buying more of the
 measurement.** Predicting L_min at n=257 is hopeless on the depth axis -- cost
 grows as 2^p while the lever arm on the loss rate grows as ln(p), so 3,400 hours

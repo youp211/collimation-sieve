@@ -30,6 +30,32 @@ Specific contributions that changed the work rather than merely approving it:
   aligned on a set cadence, rather than one threshold. That is the decomposition
   `deficit = loss + carry_final - spare`, which turned out to be exact and
   retired the threshold entirely (FINDINGS 26).
+- The observation that a constant slack bias is the wrong shape for a quantity that
+  varies with depth, so the correction should scale with levels remaining. It is
+  implemented as `carry_mode="gradient"` and it is **refuted** -- greedy beats it
+  by 4.8 SE at the most favourable measured cell -- but the reason it loses is
+  the result: improving the slack estimate cannot help when the slack test is
+  itself what costs (CHANGELOG 38). The idea isolated which part of the policy
+  was wrong.
+- The caution that a system with enough knobs can be tuned to any answer, which
+  is the correct reading of this framework's main liability and the reason the
+  canary arms and grid refusals are load-bearing rather than decorative.
+- Designed the schedule's capacity floor, and said so from the start: the ideal
+  per-level `t` follows from the budget alone, since vector length starts at 2
+  and squares until the cap binds. Writing it down and testing it is what
+  retired four constants from the L_min predictor -- `PREFIX_BITS`, `CARRY`, the
+  level offset and the underived ~4-bit threshold were a budget-64 encoding of
+  this same arithmetic. The capacity form reproduces all nine measured L_min at
+  budget 64 and is correct on 8 of 9 cells at four other budgets, with no fitted
+  structural constants (FINDINGS 39). It also located the error in the frontier
+  run: n=136 at budget 1024 with L=16 is ten bits short of n before any loss
+  exists, so its null was structural (CHANGELOG 40).
+- Knew the model before the vocabulary for it. The framework in
+  `archive/lambda-omega-framework.md` -- a bounded reserve against an
+  accumulating drain, with the carry recovering what the floor discards -- was
+  his design, described in his own terms, before any of it was matched to the
+  ruin-theory literature that has studied the same shape for a century. The
+  matching added names and standard machinery; it did not supply the structure.
 - Ran compute, and signed and timestamped every release.
 
 `sched_unbalanced` in `src/sweep3.py` is reserved for him and left as a stub
@@ -37,7 +63,7 @@ deliberately.
 
 **Claude (Anthropic)** — implementation. Wrote the simulator variants, the
 measurement harnesses, the analysis code, the gates and this documentation.
-Also authored every one of the thirty-one defects in CHANGELOG.md, which is the
+Also authored every one of the forty-one defects in CHANGELOG.md, which is the
 honest other half of that contribution.
 
 ## Attribution going forward

@@ -18,9 +18,64 @@ the length of the run.
 **λ — the drain.** Accumulates per step. An *observable*: the system produces it,
 you do not set it. Measurable on every step of every run.
 
+**λ is a rate, not a constant.** It is a function of the configuration, and the
+configuration moves it. In the derived case λ varies with run length
+(logarithmically), with the reserve's size (decaying about 0.70 per doubling),
+and with where quantization first binds. Treating it as one number is the most
+common way to misuse this framework: the useful object is λ(config), and
+measuring it at one setting and carrying the value to another has its own entry
+in the failure modes below.
+
 Success is `λ·steps + overhead ≤ Ω`. Failure is the crossing. The entire
 behaviour of such a system is decided by the race between a quantity that grows
 with run length and one that does not.
+
+## The condition, at three scales
+
+Everything below is one comparison: **does the gradient stay ahead of the
+positive loss.** It appears at three scales and the scales are not alternatives,
+they answer different questions.
+
+    differential   gain_per_step - lambda > 0        does it progress at all
+    integral       capacity(L) - target > total_loss what depth it needs
+    tail           P(l + c <= spare)                 what the success rate is
+
+The differential form is the one that governs. Write net gain as
+`g = gain_per_step - lambda`. Then depth goes as `target / g`, so **the pole is
+at `lambda -> gain_per_step`**: as the loss rate approaches the gain rate, net
+progress per step reaches zero and required depth diverges. Everything a
+configuration does is decided by how far it sits from that pole.
+
+In the derived case, `gain_per_step = log2(reserve)` and lambda is measured:
+
+| reserve | gain/step | lambda | net gain | lambda/gain |
+| --- | --- | --- | --- | --- |
+| 16 | 4 | 0.673 | 3.33 | 0.168 |
+| 32 | 5 | 0.536 | 4.46 | 0.107 |
+| 64 | 6 | 0.411 | 5.59 | 0.069 |
+| 128 | 7 | 0.291 | 6.71 | 0.042 |
+| 256 | 8 | 0.274 | 7.73 | 0.034 |
+| 1024 | 10 | 0.202 | 9.80 | 0.020 |
+
+(Beyond 1024 lambda is extrapolated, not measured.)
+
+**This is why one knob dominates the others.** Raising the reserve moves both
+terms away from the pole at once: the gain rises as `log2(reserve)` while the
+loss falls about 0.70 per doubling. Every other knob moves one term or neither.
+The same target that needs depth 29 at reserve 64 needs 18 at 1024 -- same
+comparison, same loss law, and the only thing that changed is distance from the
+pole. A knob that improves numerator and denominator together is not merely a
+bigger lever than one that improves either alone; it is a different kind of
+knob, and finding whether one exists is worth more than tuning the ones that do
+not.
+
+The practical order follows. Check the differential form first, because it is
+arithmetic and costs nothing: if `lambda >= gain_per_step` the configuration
+never terminates and no amount of sampling is informative. Then the integral
+form, which gives the depth and is also arithmetic. Only then the tail, which is
+the only one that needs the distribution and the only one that gives a rate.
+Skipping to the tail is how eleven hours were spent sampling a configuration
+whose integral form was short before any loss existed.
 
 ## The four moves
 
@@ -64,6 +119,48 @@ axis and half a unit on the other, from identical data. **When a quantity cannot
 be measured where it matters, change the axis rather than buying more
 measurement.** Measurement cost often grows exponentially while the lever arm
 grows logarithmically; the axis choice is free.
+
+## Recovering what the floor discards
+
+A system that advances in whole units, taking `t = floor(x)` each step and
+dropping the remainder, is solvable **only at configurations where the remainder
+is identically zero.** Everywhere else the dropped fractions accumulate and the
+run lands short of its target.
+
+This is measurable, and was measured. In the derived case the step was
+`t = floor(log2(product / budget))`. Sweeping one configuration across reserve
+sizes 10 through 40 gave a success rate of 0.000 everywhere except 32 — a power
+of two, the only value in range where the discarded fraction vanishes
+identically. Every other size bled two to three units across a run.
+
+Banking the remainder and spending it once it accumulates to a whole unit
+restores the continuum:
+
+| reserve size | floor, discard | carry the remainder |
+| --- | --- | --- |
+| 16 | 0.000 | 0.017 |
+| 20 | 0.000 | 0.200 |
+| 24 | 0.000 | 0.883 |
+| 28 | 0.000 | 1.000 |
+| 32 | 0.017 | 1.000 |
+
+**The parameter was never discrete. The measurement was.** Before the fix, any
+law fitted across that axis described the lattice of configurations where the
+floor happened to be exact, not the system — which is how one apparently exact
+invariant in the derived case turned out to be an artifact of precisely that
+lattice.
+
+The claim generalises wherever a continuous quantity is quantised into discrete
+steps and the remainder dropped: rate limits in whole requests, budgets spent in
+whole units, schedules advancing in whole periods, any accumulator with integer
+output. **If a system only works at the values where the remainder vanishes, the
+remainder is the thing to carry, not the thing to drop.**
+
+Two policies follow, and they are not equivalent. **Greedy** spends the banked
+remainder as soon as it reaches a whole unit. **Deferred** holds it unless
+spending would leave the next step unable to proceed. Which one wins depends on
+which side of the dispersion split the configuration sits on, and the gap is not
+small: 0.609 against 0.023 at one measured cell.
 
 ## Where the shape appears
 
@@ -142,6 +239,12 @@ compressed every prediction toward the middle.
 components come from mismatched configurations is not a decomposition. One
 comparison here was confounded because depth moved while the budget was being
 varied, which produced a confident law that later collapsed.
+
+**λ measured at one configuration is used at another.** It is a rate function,
+and the configuration moves it. In the derived case a predictor built on λ
+measured at one reserve size missed by a factor of 3.5 to 7 when applied two
+doublings away, because the quantization point and the prefix it implies had
+both moved while still carrying their original values.
 
 **The reserve is treated as growing.** Ω is bounded; that is what makes the
 framework work. A result that holds while the drain is small will fail once

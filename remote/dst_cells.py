@@ -17,11 +17,19 @@ Resumable: a cell already in the CSV at >= the requested seed count is skipped.
 SIGINT-safe: workers ignore it, the parent records the completed batches and
 stops (the defect in CHANGELOG 22).
 
-Classification needs far fewer seeds than bounding does. Measured solve rates at
-L = ideal are either 0.47-1.00 or below 1e-3, with nothing between, so a few
-hundred seeds separate the classes decisively: seeing zero solves at a true rate
-of 0.4 has probability 1e-44 at 200 seeds. Use large seed counts only when the
-goal is a tight rule-of-three bound rather than a class.
+Seed counts. An earlier version of this docstring argued that a few hundred
+seeds classify a cell decisively, because measured rates were either 0.47-1.00
+or below 1e-3 with nothing between. That band is populated -- see CHANGELOG 39:
+n=28 budget=16 L=10 gives 0.0120, 0.0650 and 0.0687 under three policies -- and
+the argument was circular, since the gap was what the low seed counts had been
+used to establish. A cell at a true rate of 0.012 shows zero solves 9% of the
+time at 200 seeds and 30% at 100.
+
+Use 600+ seeds before calling a cell unsolvable. 200 seeds distinguishes a rate
+near 0.5 from one near zero and nothing finer; a 0/200 result bounds the rate
+only under 0.015, which does not separate "unsolvable" from "solves one time in
+eighty". Large seed counts are for tight rule-of-three bounds and for any cell
+whose rate could lie between 1e-3 and 0.05.
 """
 import argparse, csv, math, os, random, signal, sys, time
 from multiprocessing import Pool, cpu_count
@@ -44,9 +52,10 @@ def _on_sigint(signum, frame):
           flush=True)
 
 
-def _worker_init(theta=0):
+def _worker_init(theta=0, lam=0.0):
     signal.signal(signal.SIGINT, signal.SIG_IGN)
     sm.ADAPTIVE_THETA = theta
+    sm.ADAPTIVE_LAMBDA = lam
 
 
 def ideal_m_seq(n, b, L, arity, carry_mode):
@@ -68,7 +77,7 @@ def ideal_m_seq(n, b, L, arity, carry_mode):
 
 
 def loss_profile(n, b, L, arity, mode, carry_mode, seeds, base, procs,
-                 theta=0):
+                 theta=0, lam=0.0):
     """Per-level-index loss, averaged over seeds.
 
     lambda (mean loss per productive level) was measured to GROW with depth:
@@ -83,7 +92,7 @@ def loss_profile(n, b, L, arity, mode, carry_mode, seeds, base, procs,
     profile flattens at some depth, lambda saturates there.
     """
     ms = ideal_m_seq(n, b, L, arity, carry_mode)
-    with Pool(procs, initializer=_worker_init, initargs=(theta,)) as p:
+    with Pool(procs, initializer=_worker_init, initargs=(theta, lam)) as p:
         rows = p.map(_loss_one,
                      [(n, b, L, arity, mode, carry_mode, base + s, ms)
                       for s in range(seeds)], chunksize=16)
@@ -127,7 +136,11 @@ def job(a):
 def _clabel(a):
     """carry policy as recorded. The dial rides in this field so the CSV keeps
     its 15 columns and rows written before --theta existed stay readable."""
-    return f"adaptive:{a.theta:+d}" if a.carry == "adaptive" else a.carry
+    if a.carry == "adaptive":
+        return f"adaptive:{a.theta:+d}"
+    if a.carry == "gradient":
+        return f"gradient:{a.lam:g}"
+    return a.carry
 
 
 def done_cells(path, seeds, clabel):
@@ -158,7 +171,7 @@ def main():
     ap.add_argument("--arity", type=int, default=2)
     ap.add_argument("--mode", default="mask")
     ap.add_argument("--carry", default="deferred",
-                    help="deferred | greedy | adaptive")
+                    help="deferred | greedy | adaptive | gradient")
     ap.add_argument("--theta", type=int, default=0,
                     help="strength dial for --carry adaptive. Higher treats "
                          "more levels as having no slack, so it spends the "
@@ -167,6 +180,13 @@ def main():
                          "theta 0 matches deferred's mean (0.465) at a higher "
                          "rate (0.705 vs 0.613) by raising Fano to 1.32; "
                          "theta +4 and above saturate at greedy.")
+    ap.add_argument("--lam", type=float, default=0.0,
+                    help="per-level expected loss for --carry gradient. The "
+                         "bias becomes levels_left * lam, so the correction "
+                         "scales with levels remaining instead of being one "
+                         "constant. Measured by log2(budget): 4->0.5399, "
+                         "5->0.4034, 6->0.2779, 7->0.1584, 8->0.1414, "
+                         "10->0.0689.")
     ap.add_argument("--base", type=int, default=11_000_000)
     ap.add_argument("--procs", type=int, default=0)
     ap.add_argument("--out", default="dst_cells.csv")
@@ -186,6 +206,7 @@ def main():
     a = ap.parse_args()
     signal.signal(signal.SIGINT, _on_sigint)
     sm.ADAPTIVE_THETA = a.theta
+    sm.ADAPTIVE_LAMBDA = a.lam
     procs = a.procs or cpu_count()
     cells = [tuple(int(x) for x in c.split(":")) for c in a.cells.split(",")]
     if not os.path.exists(a.out):
@@ -196,14 +217,19 @@ def main():
         for tok in a.sweep.split(","):
             tok = tok.strip()
             if ":" in tok:
-                name, th = tok.split(":", 1)
-                specs.append((name.strip(), int(th)))
+                name, val = tok.split(":", 1)
+                name = name.strip()
+                if name == "gradient":
+                    specs.append((name, 0, float(val)))
+                else:
+                    specs.append((name, int(val), 0.0))
             else:
-                specs.append((tok, 0))
+                specs.append((tok, 0, 0.0))
         rc = 0
-        for name, th in specs:
-            a.carry, a.theta = name, th
+        for name, th, lm in specs:
+            a.carry, a.theta, a.lam = name, th, lm
             sm.ADAPTIVE_THETA = th
+            sm.ADAPTIVE_LAMBDA = lm
             print(f"\n===== carry={_clabel(a)} =====", flush=True)
             rc = _run_cells(a, procs, cells) or rc
             if STOP:
@@ -229,7 +255,7 @@ def _run_cells(a, procs, cells):
         t0 = time.time()
         solves = best = seen = 0
         with Pool(procs, initializer=_worker_init,
-                  initargs=(a.theta,)) as p:
+                  initargs=(a.theta, a.lam)) as p:
             for start in range(0, a.seeds, a.batch):
                 k = min(a.batch, a.seeds - start)
                 args = [(n, a.budget, L, a.arity, a.mode, a.carry,
@@ -278,7 +304,7 @@ def _run_loss(a, procs, cells):
     for (n, L) in cells:
         t0 = time.time()
         prof = loss_profile(n, a.budget, L, a.arity, a.mode, a.carry,
-                            a.seeds, a.base, procs, a.theta)
+                            a.seeds, a.base, procs, a.theta, a.lam)
         if not prof:
             print(f"  n={n} L={L}: no productive levels\n", flush=True)
             continue
