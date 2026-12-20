@@ -1,0 +1,158 @@
+# The λ–Ω Framework
+
+**Mason Bramer**
+December 2026
+
+A method for analysing systems where a bounded reserve is consumed by an
+accumulating drain, and success means never crossing zero.
+
+
+## The shape
+
+Two quantities govern these systems.
+
+**Ω — the reserve.** Bounded, often periodic in the system's parameters, and
+usually computable in closed form from the configuration. It does not grow with
+the length of the run.
+
+**λ — the drain.** Accumulates per step. An *observable*: the system produces it,
+you do not set it. Measurable on every step of every run.
+
+Success is `λ·steps + overhead ≤ Ω`. Failure is the crossing. The entire
+behaviour of such a system is decided by the race between a quantity that grows
+with run length and one that does not.
+
+## The four moves
+
+**1. Write the exact identity, not a model.** Find the accounting that relates
+the target to its components with zero residual. In the case this was derived
+from: `deficit = loss + carry − spare`, maximum residual 0.000 over 250 trials in
+each of four cells. This step is load-bearing. Composition is only valid if the
+decomposition is exact, and a regression here poisons everything downstream.
+
+**2. Measure λ, not the failures.** When failure is rare, measuring it is
+expensive and often returns nothing. λ happens on every step of every run.
+Measured directly: a drain profile cost 300 trials and always returned a result,
+where hunting the rare event spent 1,450 seconds across two policies to return
+nothing. **The advantage scales as 1/P(failure)**, so it grows precisely as the
+problem gets harder. This is the move that inverts the cost structure.
+
+**3. Classify the knobs.** Three kinds, each with its own failure mode.
+
+*Control knobs* are the ones you set. They fail by being held fixed and then
+generalised past that setting, by being pushed past a known limit, or by being
+varied two at a time, which confounds.
+
+*Observable knobs* are the ones the system sets and you measure — λ is one. They
+fail by being mistaken for controls, or by being measured against the wrong
+reference.
+
+*Apparatus knobs* are thresholds inside the measuring equipment: significance
+floors, grid-adequacy criteria, sample counts at which a condition is declared.
+**These are the dangerous ones**, because a badly set apparatus knob produces
+findings indistinguishable from real ones. In the derived case, roughly twelve of
+fifteen recorded defects were knob-handling errors rather than wrong science, and
+the worst was a discriminator that scored 5 of 8 while resting on a quantity that
+was identically zero across the whole sample.
+
+**4. Choose the parameterisation that bounds the extrapolation.** The same system
+can be parameterised along axes with opposite properties. Along one, λ grows
+without bound and predictions outside the measured range are unusable. Along
+another, λ decays toward a floor, and once it is small its exact value stops
+mattering. In the derived case the same prediction spanned a full unit on one
+axis and half a unit on the other, from identical data. **When a quantity cannot
+be measured where it matters, change the axis rather than buying more
+measurement.** Measurement cost often grows exponentially while the lever arm
+grows logarithmically; the axis choice is free.
+
+## Where the shape appears
+
+The structure is not specific to any domain. Wherever a bounded budget is drained
+by accumulating consumption and the question is whether it survives:
+
+- **Risk and solvency** — reserve against accumulated claims. This is the
+  mathematically developed case; see below.
+- **Reliability budgets** — an error budget drained by incidents over a period.
+- **Energy and thermal** — a charge or thermal headroom drained by load.
+- **Buffers and queues** — capacity drained by arrivals exceeding service.
+- **Retry and rate budgets** — a quota drained by failures in a distributed call
+  path.
+- **Scheduling under a cap** — the case this was derived from: bits to clear
+  against slack, drained by per-step shortfall under a survivor cap.
+
+In each the four moves apply unchanged. What differs is only what λ and Ω are
+made of.
+
+## What is established mathematics, and what is method
+
+**Established.** The λ–Ω structure itself is a ruin process, and classical risk
+theory has studied it for a century. Lundberg's inequality bounds the failure
+probability by `e^(−R·Ω)`, with the adjustment coefficient `R` solving a
+moment-generating equation in the drain distribution. The light-tailed versus
+heavy-tailed separation in that literature is the same regime split this
+framework finds via dispersion. **None of the underlying mathematics is claimed
+as new**, and anyone applying this framework should reach for that machinery
+rather than rederiving it.
+
+**Method.** What the four moves add is not mathematics but practice. Risk theory
+tells you how to compute a ruin probability once you have the distributions. It
+does not tell you to measure the drain instead of the failures, to audit the
+thresholds in your own instruments as carefully as the system's parameters, or to
+choose a parameterisation for the behaviour of its extrapolation. Those are
+decisions about how to get the distributions in the first place, and they are
+where the derived case spent most of its effort and made most of its errors.
+
+## The regime split
+
+λ's distribution decides which regime a configuration is in, and the dispersion
+reveals it.
+
+While the mean deficit is below roughly one unit, the deficit is Poisson-like,
+Fano factor 0.79 to 1.00, and the success rate is `e^(−μ)` to within 0.03 with no
+fitted parameter. Above that it is sharply under-dispersed, Fano near 0.2, and
+the rate collapses an order of magnitude below `e^(−μ)`.
+
+The mechanism is visible in the distribution: below the gate most runs lose
+nothing and a few lose one unit — a rare-miss process. Above it every run loses,
+the variation is small against the mean, and the floor itself has lifted off
+zero, so no amount of luck reaches it.
+
+**The consequence is practical.** Below the gate you can predict the success rate
+from a mean, which is cheap. Above it only direct counting resolves the tail, and
+the dispersion measured from the same samples tells you which situation you are
+in. The regime is self-reporting.
+
+**And variance is a resource, not only noise.** Below the gate it is pure
+liability. Above it, where the mean cannot reach, it is the only thing that can —
+in the derived case, holding the mean fixed and raising dispersion bought nine
+percentage points of success rate. Which direction to push depends on which side
+of the gate you are on.
+
+## Failure modes of the framework itself
+
+**No exact identity exists.** Then step 1 fails and composition is unjustified.
+Do not substitute a regression.
+
+**The terms are correlated.** In the derived case the drain and the carried
+remainder sat at −0.38 to −0.88, so the sum was far more concentrated than
+independence predicts. An independence convolution overstated the variance and
+compressed every prediction toward the middle.
+
+**The terms were measured under different conditions.** A decomposition whose
+components come from mismatched configurations is not a decomposition. One
+comparison here was confounded because depth moved while the budget was being
+varied, which produced a confident law that later collapsed.
+
+**The reserve is treated as growing.** Ω is bounded; that is what makes the
+framework work. A result that holds while the drain is small will fail once
+accumulation exceeds the bound, and extending it there is the most common error —
+in the derived case it produced an asymptotic rule that was false at the first
+point it was tested.
+
+## Provenance
+
+Derived from a self-directed study of collimation scheduling, December 2026. The
+measurements, the thirty-seven recorded defects and the signed, timestamped tags
+are in the `collimation-sieve` repository; `RESULTS.md` there states the exact
+results and their scope, and `carry-scheduling-ruin-note.md` states the ruin
+identification and the checks that would confirm or refute it.
