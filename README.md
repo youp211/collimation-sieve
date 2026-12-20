@@ -58,6 +58,53 @@ python3 src/sweep3.py --out gB.csv --variants blind --seeds 600 \
 python3 analysis/gridtest.py gA.csv gB.csv
 ```
 
+## The portable part: knobs
+
+Nothing in `FINDINGS.md` transfers. The simulator scales `2^(n/4)` where the
+real collimation sieve is subexponential in `sqrt(n)`, so every result here is a
+true statement about this code and not about any cryptosystem.
+
+What transfers is the accounting of knobs, and it transfers because it does not
+depend on the model being right. Of the fifteen defects logged on 2026-12-19,
+roughly twelve were knob-handling errors rather than wrong science. There are
+three kinds and they fail differently.
+
+**Control knobs** are the ones you set: budget, arity, carry policy, seed count,
+process count. They fail by being held fixed and then generalised past that
+setting (the solve-rate cliff existed only at budget 64; every L_min in the
+project was measured under one carry policy), by being pushed past a known limit
+(a run queued at 67 GiB against 64 GB of RAM, an OOM this project's own memory
+formula predicts exactly), or by being varied two at a time, which confounds
+(lambda against budget while depth moved as well).
+
+**Observable knobs** are the ones the system sets and you measure: the per-level
+loss, the final carry, spare, margin. They fail by being mistaken for controls,
+or by being measured against the wrong reference -- loss was first measured
+against the budget rather than against the ideal schedule's own survivor count,
+which charged every run a constant 4 bits.
+
+**Apparatus knobs** are thresholds inside the measuring equipment: a
+total-variation floor, a grid-adequacy rate gap, a dispersion gate, a seed count
+at which a cell is declared unsolvable. These are the dangerous ones, because a
+badly set apparatus knob produces findings indistinguishable from real ones. One
+threshold flagged a cell that was fine. Declaring L_min from whichever of 64
+seeds first solved is max-over-seeds with no confidence attached. And one
+discriminator scored 5 of 8 while resting on a quantity that was identically
+zero across the whole sample, so it could not have discriminated anything.
+
+The discipline follows from the taxonomy:
+
+- a knob held fixed is a scope limit on every finding that used it, so name it
+  in the finding
+- a knob extrapolated past its measured range yields a prediction, not a result
+- an apparatus threshold must be checked for whether it *can* vary before its
+  verdict counts
+- anything treated as a control that the system actually sets will mislead about
+  cause
+
+Turning knobs is the work. Knowing which kind you are turning is what keeps the
+answers honest, and that part is the same whatever is being measured.
+
 ## Three methodological lessons
 
 The newest one first, because it decided the most: **when a quantity cannot be
