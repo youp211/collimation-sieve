@@ -60,8 +60,24 @@ KEY="$(git config --get user.signingkey || true)"
 [ -n "$KEY" ] || die "no user.signingkey set (git config --global user.signingkey <fpr>)"
 gpg --list-secret-keys "$KEY" >/dev/null 2>&1 || die "signing key $KEY not in the keyring"
 COMMIT="$(git rev-parse HEAD)"
-DIRTY="$(git status --porcelain | wc -l | tr -d ' ')"
-[ "$DIRTY" = "0" ] || echo "warning: $DIRTY uncommitted change(s); tagging HEAD anyway"
+# A tag over a dirty tree attests to the wrong snapshot. v0.7 was cut that way:
+# it landed on HEAD while the findings it was meant to certify were still
+# uncommitted, and the receipt was already minted by the time anyone looked.
+# This used to warn and carry on, which is how that happened.
+#
+# timestamps/ and PROVENANCE.tsv are exempt because this script stages them
+# itself, so a re-run would otherwise refuse on its own output.
+DIRTY="$(git status --porcelain \
+         | grep -v '^.\{2\} *timestamps/' \
+         | grep -v '^.\{2\} *PROVENANCE\.tsv' \
+         | wc -l | tr -d ' ')"
+if [ "$DIRTY" != "0" ]; then
+  echo "uncommitted changes outside timestamps/ and PROVENANCE.tsv:" >&2
+  git status --short \
+    | grep -v ' timestamps/' | grep -v ' PROVENANCE\.tsv' | sed 's/^/  /' >&2
+  die "$DIRTY uncommitted change(s). Commit first: a tag cut now would point at
+       HEAD and attest to a snapshot that does not contain this work."
+fi
 echo "  key    $KEY"
 echo "  head   ${COMMIT:0:7}  $MESSAGE"
 

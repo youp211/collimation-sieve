@@ -6,3 +6,4 @@ __pycache__/
 .DS_Store
 # run records are evidence, not regenerable output
 !results/*.csv
+.DS_Store
