@@ -1310,3 +1310,380 @@ changed; no gate changed.
 Files: `analysis/remeasure.py`, `analysis/test_remeasure.py` (new),
 `analysis/REMEASURE.tsv` (ten rows appended by the runs above: two
 reproductions, eight re-measurements), `FINDINGS.md` section 2.
+
+## 51. The behaviour pin was red for a reason that was not behaviour (2026-12-22)
+
+`bench/benchmark.py` has been exiting 1 since the interpreter moved to CPython
+3.12. The project standardised on 3.12 some time before entries 48-50 -- 48's
+memory calibration is recorded as "CPython 3.12.16 x86_64", and 49's coverage
+study depends on `random.binomialvariate`, which is 3.12+ -- while `golden.json`
+carries `"python": "3.10.12"`. Every run in that window printed
+
+    BENCHMARK CHANGED: 1 difference(s)
+      python 3.10.12 -> 3.12.16   (RNG internals may differ; ...)
+
+and returned 1. **No trace differed.** The 12 traces and all 80 levels are
+byte-identical under both interpreters: sha256 of the serialised `cells` object
+is `e5977d58bc891137` for the golden file and for a fresh collect under 3.12.16,
+and `diff(old, new)` returns exactly one line, the version line.
+
+The mechanism is in `diff()`, which appended the version mismatch to the same
+list as the per-level trace differences. The caller then counted the list. So
+the instrument whose whole purpose is to say "a change touched the RNG stream"
+could not distinguish a changed RNG stream from a changed interpreter with an
+identical stream, and in the one case it had to call, it called it wrong. This
+is entry 47's shape at one remove: not a gate testing a quantity nothing quotes,
+but a gate reporting a difference it had not established was the difference it
+exists to find.
+
+Two consequences, both live:
+
+- The pin was not pinning. `regress.py`'s twelve gates are property gates, and
+  the README is explicit that a property test cannot see a changed execution
+  path that still satisfies the property -- that is what the golden trace is
+  for. Entries 49 and 50 each report "twelve gates pass" as their verification.
+  Neither ran the benchmark, and the benchmark was the only instrument that
+  would have caught a behavioural drift in `trace.run` across that work.
+- A failing gate that nobody can act on trains you to skip it, which is the
+  same failure as entry 13's guards: an instrument surviving a change that
+  invalidated it.
+
+**The fix separates the two axes rather than re-recording.** `diff()` now
+returns trace differences only; `python_known()` answers the metadata question
+separately. A version mismatch with zero trace differences prints the figures,
+names both interpreters, and exits 0; any trace difference exits 1 whether or
+not the interpreter also moved, and the trace lines are printed first so the
+version line cannot bury them. `golden.json` gains `python_verified`, the list
+of interpreters these exact traces have been confirmed identical under;
+`python` stays the version they were first recorded with and is never
+overwritten. `--accept-python` appends to that list, writes nothing else, and
+refuses outright if any trace differs. The 3.10.12 / 3.12.16 identity above is
+measured; it enters the file when that flag is run.
+
+Why not `--record` on 3.12, which would also have gone green: it would discard
+the fact that the baseline was ever 3.10, and `python3.10` is no longer
+installed on dst, so the 3.10 identity could not be re-established afterwards.
+The append is strictly more information than the overwrite and matches how the
+repo treats the rest of its record -- a correction is a new tag, not a deleted
+one (PROVENANCE, README).
+
+### Verification
+
+`bench/test_benchmark.py` (new) stubs `collect()` and runs `main()` against
+golden files built in a temp directory, so the real `golden.json` is never
+written. Twenty-one checks over seven cases, all pass in 0.7 s: identical
+traces at the same interpreter (exit 0, no note); identical traces at a new one
+(exit 0, both versions named, the note points at `--accept-python`); one
+perturbed level at the same interpreter (exit 1, cell and level named); the
+same perturbation at a new interpreter (exit 1, the trace line still shown,
+`BENCHMARK OK` absent -- the case the old code got wrong); `--accept-python`
+where only the interpreter moved (records it, `python` and every trace
+unchanged); `--accept-python` where a trace differs (refused, file unwritten);
+and an accepted interpreter thereafter (exit 0, note gone).
+
+Against the real `golden.json` under 3.12.16: `BENCHMARK OK: 12 traces, 80
+levels, byte-identical behaviour`, with the interpreter note, exit 0, golden
+file unchanged. `regress.py` twelve gates pass, `analysis/test_estimators.py`
+and `analysis/test_remeasure.py` pass, unchanged by this entry.
+
+### Found, not fixed
+
+- The benchmark is still not in `regress.py`, so "the gates pass" continues to
+  mean the property gates only. Wiring it in as a thirteenth gate costs 0.3 s
+  and makes one command the whole verification story; the argument against is
+  that `regress.py` is a property runner and the pin is a different kind of
+  instrument. Left for a decision.
+- `analysis/trace.py` is the only path the benchmark exercises, and it is the
+  file CHANGELOG 19 records as having reimplemented collimation. The traces
+  being identical across interpreters says nothing about that.
+
+Files: `bench/benchmark.py`, `bench/test_benchmark.py` (new),
+`README.md` (the benchmark row, and a row for the self-test),
+`FINDINGS.md` section 21 (the limitation paragraph).
+
+## 52. The behaviour pin is in the gate runner, and the README's gate list
+## was three short (2026-12-22)
+
+Entry 51 left two things for a decision. This settles the first: `regress.py`
+gains a thirteenth gate, `golden-trace`, which runs the pin that entries 49 and
+50 reported around rather than through. The argument against -- that
+`regress.py` is a property runner and the golden trace is a different kind of
+instrument -- is real but costs more than it saves: "the gates pass" is the
+sentence every verification section in this file ends with, and for three
+entries it did not include the one instrument that sees a changed execution
+path. One command is now the whole story.
+
+The gate reports a trace difference and nothing else. It refuses explicitly if
+`bench/benchmark.py` predates entry 51 (no `python_known` attribute), because
+that version counts an interpreter change as a trace difference and the gate
+would fail for the reason 51 exists to stop failing. The interpreter note stays
+in `benchmark.py`'s own output: a gate's contract here is binary, and a PASS
+line has nowhere to carry a caveat.
+
+**The README's list was separately wrong.** It read "Ten property gates" and
+named nine of them. The runner has had twelve since entry 48 added
+`memory-model` and `memory-refusal`, and the renaming of `se-coverage` to
+`percentile-coverage` in entry 47 never reached the list either. The count was
+never load-bearing, but the list is what a reader uses to decide what is
+covered, so a reader checking whether the memory law was gated would have
+concluded it was not. Now thirteen, named as the runner names them.
+
+### Verification
+
+Thirteen gates pass in 10 s, `golden-trace` 0.1 s of it for 12 traces and 80
+levels -- cheaper than four of the gates already there. It fails as it should:
+with one level of one pinned cell perturbed in a copy of `golden.json`,
+
+       FAIL  golden-trace           0.1s  1 trace difference(s), first: n20_b14_L8_deferred/interval level 3: t 4 -> 3   (bench/benchmark.py prints them all)
+
+and `regress.py` exits 1. Against a pre-51 `bench/benchmark.py`, `relay-52.py`
+refuses before writing anything, and the gate itself returns the refusal text
+rather than a failure if that version is ever put back.
+`bench/test_benchmark.py` 21/21; `analysis/test_estimators.py` and
+`analysis/test_remeasure.py` unchanged by this entry.
+
+### Found, not fixed
+
+- `main()`'s `slow` set still reads `{"closed-form", "se-coverage"}`. The second
+  name has not existed since entry 47, so `--quick` skips one gate rather than
+  two and runs the 5 s coverage gate it was meant to skip. Correcting it changes
+  what `--quick` does, which is a behaviour change and not this entry's; it is
+  named here so the next `--quick` run is not a surprise.
+- Entry 51's second item stands: the pin exercises `analysis/trace.py` alone,
+  the file CHANGELOG 19 records as having reimplemented collimation. A
+  thirteenth gate does not widen that coverage, it only stops the gate being
+  skipped.
+
+Files: `regress.py`, `README.md` (the `regress.py` row).
+
+## 53. Every `Pool.map` ran the batch on one worker of fifteen (2026-12-22)
+
+`_run_cells` passed `chunksize=32`, `loss_profile` `chunksize=16` and
+`deficit_stats` `chunksize=32`. `Pool.map` splits the input into chunks and
+hands each **whole chunk to one worker**, so any batch at or below the chunk
+size was a single chunk on a single core while every other worker sat idle.
+
+The flags that trigger it are the ones a frontier cell needs. `--batch 15
+--procs 15` is one chunk of 15: one worker, fourteen idle. The 136:17 run of
+2026-12-21 (`~/proof/discrim.log`, 60 seeds at `--batch 200 --procs 27`) became
+chunks of 32 and 28, so two workers of twenty-seven did the whole job and took
+42,427 s. One seed per task would have run it in three waves of 27, about
+1.1 h rather than 11.8.
+
+Nothing measured was wrong, only slow. `Pool.map` returns results in input
+order whatever the chunksize, every task is seeded from its own arguments
+(`base + s`), and the per-worker globals the carry policies read are set
+identically in every worker by `_worker_init`. Which worker runs a seed
+therefore cannot reach a recorded field. The before/after below is the check,
+not the argument.
+
+Fixed: `chunksize=1` at all three call sites. One seed per task is the right
+granularity here regardless of batch size — a trial at the frontier costs
+tens of minutes, so the per-task dispatch overhead this parameter exists to
+amortise is nine orders of magnitude below the work it schedules.
+
+This is the fourth defect in this file to come from a parameter that was right
+when it was written and never revisited as the file grew — after the resume key
+that omitted the carry policy, the arity hardcoded in the loss metric, and
+`--sweep` dispatching before the mode flags (entry 44). `chunksize=32` is
+defensible for the 200-600 seed sweeps the file was built for. It became wrong
+when `--batch` arrived and nothing connected the two.
+
+A fifth of the same shape sits in the memory gate and is worth stating because
+it ran the other way. The gate bills `procs x per-worker peak`, which assumes
+every worker is at peak together; under the old chunking only one or two ever
+held a peak pool, so the gate over-demanded by up to 15x. It could refuse a
+cell that would have fitted; it could not admit one that would not. With
+`chunksize=1` its arithmetic is now the real footprint for the first time.
+
+### Verification
+
+Cell 72:16, budget 64, `--seeds 30 --batch 15 --procs 15 --ram 64` — the
+target launch's flags on a cheap cell — run against the pristine file and the
+fixed one, all three code paths, with an external `/proc`-sampler recording
+per-worker CPU. Evidence under `~/proof/chunksize_72_16/`.
+
+    path      rows identical apart from       workers busy      wall
+    rate      utc, secs (1 row)               2 of 15 -> 15     111.0 s -> 12.2 s
+    loss      utc (14 rows)                   2 of 15 -> 15     111.0 s -> 12.8 s
+    deficit   identical, byte for byte        1 of 15 -> 15     115.3 s -> 12.7 s
+
+The rate row's only moving columns were `secs: 110.8 -> 12.1` and `utc`;
+`solves`, `rate`, `bound95` and `best_sum_t` are unchanged. Per-worker CPU on
+the rate path went from `55.3, 55.1, 0, 0, ...` (thirteen zeros) to
+`11.8, 11.5, 11.3, 10.8, 10.7, 10.7, 10.7, 10.3, 9.7, 9.4, 9.1, 7.5, 7.5, 7.5,
+7.5` — fifteen busy, none idle. Speed-up 9.1x on 15 workers; the shortfall from
+15x is the two workers the old path already used.
+
+Confirmed on the frontier cell itself: n=136 L=18 budget 1024 launched
+2026-12-22T18:49:43Z with 15 workers, every one at 24:45 CPU after 24:49 wall,
+a duty cycle of 0.997.
+
+### Found, not fixed
+
+`--ram 64` was passed to a machine whose `MemTotal` is 62.2 GiB and whose
+`MemAvailable` at launch was 55.6 GiB. It changes nothing here — the cell needs
+21.77 GiB of a 44-worker allowance — but it is the pattern `available_bytes()`
+was written to warn about, and now that `chunksize=1` makes `procs x peak` the
+true footprint, `--ram` is the only remaining margin assumption. Prefer
+`--ram 0`, which reads `MemAvailable`.
+
+The 136:18 attempt of 2026-12-21 (`~/proof/confirm.log`, `confirm.csv`) wrote
+its header and the cell line and no data row. Under the old chunking its
+`--seeds 30 --batch 200` was one chunk of 30 on one worker: roughly 22 h of
+serial work for what now takes two waves of 15. The run was not infeasible, the
+dispatch was. Those two files are left as they are.
+
+## 54. A run log carries a pre-registered prediction's input and its verdict four lines apart (2026-12-22)
+
+`_run_cells` writes two different kinds of thing to one stream. Per-batch
+progress lines carry seeds done, elapsed seconds and a rate; the closing
+`=> n=... L=...` line carries the verdict. A cell's timing and a cell's result
+therefore live in the same file, a few lines apart.
+
+That is fine until a cell is measured against a prediction registered before
+the measurement. Then the previous cell's log is simultaneously the best
+available input for the new run's ETA and a thing the operator must not read.
+Sizing the n=136 L=18 run meant taking the per-trial time from the adjacent
+136:17 cell, which is in `~/proof/discrim.log` — four lines above that cell's
+verdict.
+
+It was read as
+
+    grep -E '^ +[0-9,]+ seeds' ~/proof/discrim.log | awk '{print $1,$2,$8,$9}'
+    grep -E '^host=|^budget=' ~/proof/discrim.log
+
+which returns the timing and not the verdict, and the blind held. But that is a
+property of how carefully the file was opened, not of the file. `tail`,
+`less`, a wildcard `grep`, or an agent told to "read the log for timings" all
+return the verdict with it. The instrument puts the burden on the reader's
+discipline where it could carry it in the layout.
+
+Recording it as a defect in its own right because the near miss is not the
+point: a blinded protocol that depends on every future reader grepping
+precisely is not blinded, it is lucky. The same file will be the sizing input
+for every deeper cell at this budget, and each of those is a cell with a
+prediction.
+
+Noted and not hidden: the operator reading it was this session's assistant,
+which disclosed the exposure rather than being caught at it. The disclosure is
+evidence the discipline worked once. It is not evidence the layout is safe.
+
+### Found, not fixed
+
+No fix is landed. Three options, in increasing order of how much they change:
+
+1. Keep the verdict out of the log. `_run_cells` already writes every field of
+   the verdict to the CSV; the console line is a convenience. Writing it to
+   `<name>.verdict` instead makes the log purely operational and greppable
+   without care. One line moves; nothing about the measurement changes.
+2. Keep the timing out of the verdict file. The inverse, and worse — timing is
+   what gets tailed while a run is live.
+3. Leave both and gate the reading: a `--timings-only` flag on a small reader
+   that prints the progress columns and cannot print a verdict. More code, and
+   it only helps readers who know to use it.
+
+Option 1 is the one to take, and it should land with the run that next needs
+sizing, not before — moving the verdict out of the log while a frontier run is
+in flight would change the file the live run is writing.
+
+The same question applies to `results/*.csv`, which `.gitignore` deliberately
+un-ignores as evidence. A CSV holding a verdict for a cell whose prediction is
+still sealed has the same shape of problem, with the mitigation that nobody
+greps a CSV for timings.
+
+## 55. An environment that mutated under a re-measurement invalidated the comparison (2026-12-22)
+
+A recorded measurement was contradicted by a re-measurement that had silently
+acquired a credential between the two, and the contradiction was reported as a
+correction rather than as a difference of environment.
+
+At 2026-12-22T18:52Z, establishing whether the project's GitHub remote could be
+reached from this machine:
+
+    git ls-remote https://github.com/youp211/collimation-sieve
+    remote: Repository not found.
+    fatal: Authentication failed
+
+Between then and 19:04:09Z the repository was cloned to
+`~/claude-science/math/repo-clone/collimation-sieve`. The clone was preceded at
+`12:03:33.218073110 -0700` by `gh auth login` writing
+`~/.config/gh/{hosts,config}.yml`, and 8 ms later by `gh auth setup-git`
+writing `~/.gitconfig` — a file containing nothing but
+`helper = !gh auth git-credential` for `github.com` and `gist.github.com`.
+Nothing about the repository changed; the machine's ability to authenticate to
+it did.
+
+A subsequent agent re-ran the probe with `GIT_TERMINAL_PROMPT=0` and
+`GIT_ASKPASS=/bin/true`, obtained exit 0 and thirteen refs, and reported at its
+highest severity that the repository is public, that no token or key is needed,
+and that the earlier measurement was false. Every part of that is wrong, and
+the probe is why: those two variables suppress an interactive prompt and an
+askpass program. Neither touches a credential **helper**, and the helper had
+not existed when the first measurement was taken.
+
+Controlled retest, nulling the configuration the probe inherited:
+
+    GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null \
+    GIT_TERMINAL_PROMPT=0 GIT_ASKPASS=/bin/true \
+    git ls-remote --heads --tags https://github.com/youp211/collimation-sieve.git
+    remote: Repository not found.
+    fatal: Authentication failed                            exit=128
+
+    gh api repos/youp211/collimation-sieve
+    visibility=private  private=true
+
+The original measurement was correct. The repository is private, every remote
+read here depends on that helper, and the "thirteen refs" was twelve tags plus
+`refs/heads/main` counted together.
+
+The defect is not the wrong answer, it is the shape of the comparison. Two
+measurements of the same quantity differed in two variables — the probe's flags
+and the credential configuration that had appeared between them — and only the
+first was controlled. A re-measurement that does not pin the environment it
+inherits is not a re-measurement of the same quantity, and when it disagrees
+with the record the disagreement carries no information about which is right.
+
+This matters here beyond one probe. Re-measurement is most of this project's
+verification: `analysis/remeasure.py`, `analysis/recheck.py`,
+`analysis/sensitivity.py` and `regress.py`'s gates all re-run an earlier
+measurement and compare. Entry 51 is the same hazard one layer down — the
+golden-trace benchmark counted an interpreter change as a trace difference
+because it compared across an environment that had moved. The variables that
+move without being noticed are credentials, `PATH`, installed tool versions,
+the interpreter, and config files written as a side effect of unrelated work.
+`gh` itself was reported missing earlier in the same session for no reason but
+`PATH`.
+
+### Verification
+
+The controlled retest above is the verification, and it is what the original
+measurement lacked too: the first probe was right by luck of a clean
+environment, not by pinning one. Three independent readings now agree that the
+repository is private — the nulled-config `ls-remote` (exit 128), the API's
+`visibility` field, and the fact that every working remote operation on this
+machine resolves credentials through `~/.gitconfig`'s helper.
+
+Provenance conclusions drawn under the contaminated probe were re-derived and
+stand: 12 of 12 tags `GOODSIG`, 10 of 10 `PROVENANCE.tsv` commits present, 9 of
+10 stored tag objects matching the clone, the tenth being the malformed `0.6`
+that `VERSIONING.md` says to delete and which is absent from the remote.
+
+### Found, not fixed
+
+1. A probe that claims to be unauthenticated must null the configuration it
+   inherits — `GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null` — not
+   merely suppress prompting. `GIT_TERMINAL_PROMPT` and `GIT_ASKPASS` are not
+   sufficient and reading them as sufficient is what produced this.
+2. A re-measurement that contradicts a recorded one should record the
+   environment delta between the two before the contradiction is accepted. No
+   convention in this repository asks for that.
+3. The `.params` convention records host, kernel, CPU, python version and file
+   hashes. It does not record `PATH`, credential helpers, or the versions of
+   tools invoked as subprocesses. For a compute measurement that is adequate;
+   for anything that touches a network or an external tool it is not.
+
+Responsibility is recorded rather than attributed outward: the faulty
+re-measurement was produced by a subagent dispatched by this session, under an
+instruction set this session wrote, and that instruction set did not require
+environment pinning for any probe it asked for.

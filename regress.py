@@ -295,6 +295,30 @@ def g_bracket():
     return None if len(bad) <= 2 else (f"{len(bad)}/40 pairs disagree beyond "
                                        f"their intervals, e.g. {bad[:3]}")
 
+@gate("golden-trace",
+      "CHANGELOG 21/51: the 12 pinned traces, 80 levels, byte-identical. A trace "
+      "difference fails; an interpreter change with identical traces does not, "
+      "and bench/benchmark.py reports that separately.")
+def g_golden():
+    import json as _json
+    sys.path.insert(0, os.path.join(HERE, "bench"))
+    try:
+        import benchmark as _bench
+    except ImportError as e:
+        return f"cannot import bench/benchmark.py: {e}"
+    if not hasattr(_bench, "python_known"):
+        return ("bench/benchmark.py predates CHANGELOG 51: its diff() counts an "
+                "interpreter change as a trace difference, so this gate cannot "
+                "separate them")
+    if not os.path.exists(_bench.GOLDEN):
+        return "no bench/golden.json; record it with bench/benchmark.py --record"
+    d = _bench.diff(_json.load(open(_bench.GOLDEN)), _bench.collect())
+    if d:
+        return (f"{len(d)} trace difference(s), first: {d[0].strip()}"
+                f"   (bench/benchmark.py prints them all)")
+    return None
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--quick", action="store_true")

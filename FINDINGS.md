@@ -4,6 +4,13 @@ All results are about the simulator in `src/`, which is **not** a faithful
 model of Kuperberg's collimation sieve (see README scope note). Figures are
 from runs on 2026-12-19 totalling roughly 800,000 trials.
 
+The sieve literature addresses the dihedral hidden subgroup problem,
+equivalently the abelian hidden shift problem, and CSIDH's security rests on the
+group action inverse problem, which is an instance of it. Nothing here is a
+statement about any of the three: the simulator has no group action, no
+isogenies and no quantum state, and its `2^(n/4)` cost is exponential where the
+sieve's `exp(O(sqrt(log N)))` is not.
+
 ## Signal, reviewed 2026-12-19
 
 Sixteen sections. Six are about the simulator, six are about measuring it, four
@@ -850,7 +857,18 @@ gap rather than claimed as coverage.
 
 Limitation: it pins behaviour to this Python's `random` module. `choices` and
 `sample` are implementation details, so an upgrade can require deliberate
-re-baselining. The golden file carries the version it was made with.
+re-baselining.
+
+An interpreter change is not itself a behaviour change, and the harness could
+not tell the two apart: it counted a version mismatch as a difference and
+exited 1 across entries 48-50 with all 80 levels identical (CHANGELOG 51). It
+now exits 1 on a trace difference only. `python` is the version the traces were
+first recorded with; `python_verified` lists every interpreter they have been
+confirmed identical under, appended by `--accept-python`. Measured so far: the
+12 traces are byte-identical under 3.10.12 and 3.12.16.
+
+`bench/test_benchmark.py` pins that decision -- including a perturbed level
+*and* a new interpreter, which must still print the trace difference.
 
 ### 22. The mask rule is bitwise-decomposable; the interval rule is not
 

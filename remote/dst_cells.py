@@ -232,7 +232,8 @@ def loss_profile(n, b, L, arity, mode, carry_mode, seeds, base, procs,
     with Pool(procs, initializer=_worker_init, initargs=(theta, lam)) as p:
         rows = p.map(_loss_one,
                      [(n, b, L, arity, mode, carry_mode, base + s, ms)
-                      for s in range(seeds)], chunksize=16)
+                      for s in range(seeds)],
+                     chunksize=1)   # one seed per task; see _run_cells
     acc = {}
     for prof in rows:
         for idx, v in prof:
@@ -292,7 +293,8 @@ def deficit_stats(n, b, L, arity, mode, carry, seeds, base, procs, theta=0,
     with Pool(procs, initializer=_worker_init, initargs=(theta, lam)) as p:
         ds = p.map(_deficit_one,
                    [(n, b, L, arity, mode, carry, base + s)
-                    for s in range(seeds)], chunksize=32)
+                    for s in range(seeds)],
+                   chunksize=1)     # one seed per task; see _run_cells
     k = len(ds)
     mean = sum(ds) / k
     var = sum((d - mean) ** 2 for d in ds) / k
@@ -458,7 +460,12 @@ def _run_cells(a, procs, cells):
                 args = [(n, a.budget, L, a.arity, a.mode, a.carry,
                          a.base + start + i) for i in range(k)]
                 try:
-                    res = p.map(job, args, chunksize=32)
+                    # chunksize=1: Pool.map hands each chunk to ONE worker,
+                    # so with chunksize=32 a --batch of 15 was a single chunk
+                    # and ran on one core while the other 14 workers idled.
+                    # Seeds are fixed per task, so which worker runs a seed
+                    # cannot change a row.
+                    res = p.map(job, args, chunksize=1)
                 except KeyboardInterrupt:
                     break
                 seen += k

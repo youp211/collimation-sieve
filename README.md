@@ -1,11 +1,38 @@
 # collimation-sieve
 
 **Scope, first: this is not a faithful model of Kuperberg's collimation sieve.**
-It scales as roughly `2^(n/4)`; the real sieve is subexponential in `sqrt(n)`.
-Those are different scaling laws, so this simulates the *shape* of a
-collimation-style search, not the algorithm it is named after. Nothing measured
-here is evidence about collimation sieves, CSIDH, or isogeny-based
-cryptography. It is a learning artifact plus a reusable measurement harness.
+It scales as roughly `2^(n/4)`, which is exponential in `n`; the collimation
+sieve runs in `exp(O(sqrt(log N)))` time and queries, which for an `n`-bit group
+order is `2^O(sqrt(n))`. Those are different scaling laws, so this simulates the
+*shape* of a collimation-style search, not the algorithm it is named after.
+Nothing measured here is evidence about collimation sieves, CSIDH, or
+isogeny-based cryptography. It is a learning artifact plus a reusable
+measurement harness.
+
+### What the real algorithms solve, and what this is not
+
+Stated precisely, because a scope note only means something if the thing being
+disclaimed is identified.
+
+The target is the **dihedral hidden subgroup problem**, equivalently the
+**abelian hidden shift problem**: given `f` and `g` on an abelian group with
+`g(x) = f(x + s)`, recover the shift `s`. Kuperberg gave two quantum algorithms
+for it -- the 2003 sieve, and the 2011/2013 *collimation* sieve this repository
+is named after, which keeps the `exp(O(sqrt(log N)))` running time while needing
+only `O(log N)` qubits in place of the first algorithm's subexponential quantum
+space, at the cost of `exp(O(sqrt(log N)))` classical memory.
+
+CSIDH's security rests on the **group action inverse problem**, also called
+vectorization: given `x` and `g * x` under a commutative class-group action on
+supersingular curves, recover `g`. Because that action is commutative, the
+problem is an instance of abelian hidden shift, which is the only reason a sieve
+bears on it at all. The concrete-cost analyses for CSIDH parameters are Peikert
+(eprint 2019/725) and Bonnetain-Schrottenloher (eprint 2018/537).
+
+This simulator addresses none of that. It has no group action, no isogenies and
+no quantum state. It is a classical model of a collimation-shaped search over
+integers mod `2^n`, and `n` here is a bit-width in that model, not a class-group
+order.
 
 ## What is here
 
@@ -14,8 +41,9 @@ cryptography. It is a learning artifact plus a reusable measurement harness.
 | `src/sieve_modes.py` | **The production simulator.** Both collimation rules (`mask`, `interval`), the bitwise-decomposed `mask_fast`, arity, and both carry policies. Everything else imports `trial()` from here. |
 | `src/csieve2.py` | The earlier minimal simulator, kept as the record of what v2 measured. Superseded by `sieve_modes.py`. |
 | `src/sweep3.py` | Parameter sweep. Multiprocess, resumable, atomic levels. |
-| `bench/benchmark.py` | Golden-trace benchmark: 12 traces, 80 levels, byte-identical behaviour. Catches any change that touches the RNG stream. `--record` re-baselines. |
-| `regress.py` | Ten property gates (determinism, bit accounting, feasibility, closed form, estimator recovery, grid refusal, coverage, bias, bracket agreement). |
+| `bench/benchmark.py` | Golden-trace benchmark: 12 traces, 80 levels, byte-identical behaviour. Catches any change that touches the RNG stream. Exits 1 on a trace difference only: an interpreter change with identical traces is reported and recorded by `--accept-python`, not failed (CHANGELOG 51). `--record` re-baselines. |
+| `bench/test_benchmark.py` | Self-test for the harness above: pins its decision between a behaviour change and an interpreter change. 21 checks, 7 cases, goldens built in a temp directory. |
+| `regress.py` | Thirteen gates: determinism, bit accounting, mechanism, feasibility, closed form, estimator recovery, memory model, memory refusal, grid refusal, percentile coverage, kinked bias, bracket agreement, golden trace. Twelve are property gates; `golden-trace` runs the behaviour pin, so one command is the whole verification story (CHANGELOG 52). `--list` says what each one locks. |
 | `analysis/sensitivity.py` | Re-measures a named cell at a stated seed count, recording the seed count and seed base with every row. |
 | `analysis/disttest.py` | Distributional equivalence for modes the benchmark cannot certify. Carries a control arm and a canary arm that must fire. |
 | `analysis/trace.py` | Level-by-level tracer, both rules, one seed. |

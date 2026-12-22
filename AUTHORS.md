@@ -94,6 +94,35 @@ Chris Peikert, "He Gives C-Sieves on the CSIDH" (eprint 2019/725, EUROCRYPT
 depth relation that FINDINGS 12 independently rediscovered. See
 notes/peikert-2019-725.md.
 
+### The literature this project borrows its vocabulary from
+
+Listed because the repository takes its name, its problem statement and its
+validation targets from this work, and none of it originates here. Nothing in
+this repository is a contribution to any of it -- see the README scope note.
+
+- Greg Kuperberg, "A subexponential-time quantum algorithm for the dihedral
+  hidden subgroup problem" (arXiv:quant-ph/0302112, 2003) -- the first sieve
+  for the dihedral HSP, `exp(O(sqrt(log N)))` in time, queries and quantum
+  space.
+- Greg Kuperberg, "Another subexponential-time quantum algorithm for the
+  dihedral hidden subgroup problem" (arXiv:1112.3333, 2011; TQC 2013, LIPIcs
+  vol. 22, pp. 20-34) -- **the collimation sieve**, which this repository is
+  named after. Same running time, `O(log N)` qubits, `exp(O(sqrt(log N)))`
+  classical memory. The word "collimation" is his.
+- Wouter Castryck, Tanja Lange, Chloe Martindale, Lorenz Panny and Joost Renes,
+  "CSIDH: An Efficient Post-Quantum Commutative Group Action" (eprint 2018/383,
+  ASIACRYPT 2018, pp. 395-427) -- the scheme whose group action inverse problem
+  is the reason any of this is studied at these parameters.
+- Xavier Bonnetain and Andre Schrottenloher, "Quantum Security Analysis of
+  CSIDH" (eprint 2018/537, EUROCRYPT 2020; later revised as "... and Ordinary
+  Isogeny-based Schemes") -- the other concrete-cost analysis of abelian hidden
+  shift against CSIDH parameters, alongside Peikert. Not previously cited here,
+  which was an omission: it is standard for these parameters.
+
+The equivalence between the dihedral hidden subgroup problem and the abelian
+hidden shift problem, which is what makes a commutative group action vulnerable
+to a sieve at all, is also not from this repository.
+
 ### What was derived here, and what came from the literature
 
 The distinction is verifiable from the commit DAG rather than from anyone's

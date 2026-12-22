@@ -5,8 +5,9 @@ signed, timestamped tags in `timestamps/` are the record.
 
 ## Scope, stated first because it governs everything below
 
-This simulator is **not** the collimation sieve. It scales `2^(n/4)`; the real
-sieve is subexponential in `sqrt(n)`. The two disagree at every n measured --
+This simulator is **not** the collimation sieve. It scales `2^(n/4)`, which is
+exponential in `n`; the real sieve runs in `exp(O(sqrt(log N)))` time and
+queries, i.e. `2^O(sqrt(n))`. The two disagree at every n measured --
 2^2.1 apart at n=16, 2^9.2 at n=80, 2^35 at n=257 -- so they are not the same
 cost function seen at different scales. In log space every curve here is a line
 of slope 0.25, where the sieve's slope decays toward zero. This is a member of
@@ -16,6 +17,13 @@ of the sieve family.
 **No result below is evidence about CSIDH, isogeny group actions, or any
 deployed cryptosystem.** They are exact statements about a well-defined object
 that is not the one the project is named after.
+
+The object the sieve literature addresses is the dihedral hidden subgroup
+problem, equivalently the abelian hidden shift problem; CSIDH's security rests
+on the group action inverse problem, which is an instance of it because the
+class-group action commutes. See the README scope note for the statement in
+full, and `notes/peikert-2019-725.md` for what a faithful model would have to
+contain. This simulator has no group action, no isogenies and no quantum state.
 
 ## Exact, zero fitted parameters
 

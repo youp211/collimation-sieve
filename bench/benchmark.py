@@ -10,13 +10,23 @@ This records the exact level-by-level trace of a fixed set of runs. Any change
 to collimation, the carry rule or the schedule shows up as a diff on a specific
 level of a specific cell, immediately, with no seeds to tune and no p-values.
 
-  python3 bench/benchmark.py            # check against bench/golden.json
-  python3 bench/benchmark.py --record   # re-baseline (review the diff first)
+  python3 bench/benchmark.py                   # check against bench/golden.json
+  python3 bench/benchmark.py --record          # re-baseline (read the diff first)
+  python3 bench/benchmark.py --accept-python   # record this interpreter only
 
 LIMITATION, and it is real: a golden trace pins behaviour to this Python's
 random module. `choices` and `sample` are implementation details, so a Python
-upgrade can require re-baselining. The recorded file carries the version it was
-made with. Re-baseline deliberately, read the diff, never auto-accept.
+upgrade can require re-baselining. Re-baseline deliberately, read the diff,
+never auto-accept.
+
+An interpreter change is NOT a behaviour change, and conflating the two cost
+this gate two days (CHANGELOG 51). A version mismatch alone, with all 80 levels
+identical, is reported and exits 0; any trace difference exits 1, whether or not
+the interpreter also moved. `python` is the version the traces were first
+recorded with and is never overwritten; `python_verified` lists every
+interpreter the traces have been confirmed identical under, appended by
+--accept-python. The note recurs on every run until that is done, which is the
+deliberate step the docstring above asks for.
 """
 import argparse, json, os, sys, platform
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -37,7 +47,8 @@ CELLS = [
 SEED = 0
 
 def collect():
-    out = {"python": platform.python_version(), "seed": SEED, "cells": {}}
+    out = {"python": platform.python_version(), "seed": SEED,
+           "python_verified": [platform.python_version()], "cells": {}}
     for name, kw in CELLS:
         for mode in ("mask", "interval"):
             log, solved, st = run(mode, kw["carry_mode"], kw["n"], kw["budget"],
@@ -53,11 +64,16 @@ def collect():
                            for d in log]}
     return out
 
+def python_known(old, new):
+    """Has this interpreter been confirmed against these traces before?"""
+    seen = old.get("python_verified") or [old.get("python")]
+    return new.get("python") in seen
+
 def diff(old, new):
+    """Trace differences only. The interpreter version is metadata and is
+    reported by python_known, because a version bump with identical traces is
+    not a behaviour change and must not fail the gate (CHANGELOG 51)."""
     out = []
-    if old.get("python") != new.get("python"):
-        out.append(f"  python {old.get('python')} -> {new.get('python')}"
-                   f"   (RNG internals may differ; see the module docstring)")
     for k in sorted(set(old["cells"]) | set(new["cells"])):
         a, b = old["cells"].get(k), new["cells"].get(k)
         if a is None: out.append(f"  {k}: NEW cell"); continue
@@ -76,7 +92,10 @@ def diff(old, new):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--record", action="store_true")
+    ap.add_argument("--record", action="store_true",
+                    help="re-baseline the traces themselves")
+    ap.add_argument("--accept-python", action="store_true",
+                    help="record this interpreter as verified; traces untouched")
     a = ap.parse_args()
     new = collect()
     if a.record:
@@ -88,14 +107,43 @@ def main():
         print("no golden.json; run with --record", file=sys.stderr); return 2
     old = json.load(open(GOLDEN))
     d = diff(old, new)
+    tot = sum(len(v["levels"]) for v in new["cells"].values())
+    here, known = new["python"], python_known(old, new)
+
+    if a.accept_python:
+        if d:
+            print("REFUSED: traces differ, so this interpreter is not verified.\n",
+                  file=sys.stderr)
+            for line in d[:40]: print(line, file=sys.stderr)
+            return 1
+        if known:
+            print(f"python {here} already recorded as verified"); return 0
+        seen = old.get("python_verified") or [old.get("python")]
+        old["python_verified"] = seen + [here]
+        json.dump(old, open(GOLDEN, "w"), indent=1, sort_keys=True)
+        print(f"python {here} recorded as verified against the existing traces\n"
+              f"  ({len(new['cells'])} traces, {tot} levels identical; "
+              f"traces and `python` unchanged)")
+        return 0
+
     if not d:
-        tot = sum(len(v["levels"]) for v in new["cells"].values())
         print(f"BENCHMARK OK: {len(new['cells'])} traces, {tot} levels, "
               f"byte-identical behaviour")
+        if not known:
+            print(f"\n  NOTE: these traces were recorded under python "
+                  f"{old.get('python')} and are running under {here}.\n"
+                  f"  All {tot} levels are identical, so the interpreter change "
+                  f"did not move behaviour.\n"
+                  f"  Record it deliberately with:  "
+                  f"python3 bench/benchmark.py --accept-python")
         return 0
     print(f"BENCHMARK CHANGED: {len(d)} difference(s)\n")
     for line in d[:40]: print(line)
     if len(d) > 40: print(f"  ... and {len(d)-40} more")
+    if not known:
+        print(f"\n  (also: python {old.get('python')} -> {here}. An interpreter\n"
+              f"  change can move `choices`/`sample`; it does not excuse a trace\n"
+              f"  difference without checking which one this is.)")
     print("\nIf the change is intended, re-record and commit the golden.json diff\n"
           "so the behaviour change is reviewable in the history.")
     return 1
