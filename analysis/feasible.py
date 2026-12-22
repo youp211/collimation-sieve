@@ -17,6 +17,14 @@ compute rather than after.
 BYTES_PER_ELEM is calibrated low. The 40 B figure counts pool elements only,
 not the per-collimation bucket dict or Python's per-object overhead, and two
 cells that fit on paper still died, so the default carries a safety factor.
+
+That cost has since been measured (CHANGELOG 48, analysis/memcal.py,
+results/memcal.csv): 64-112 B per pool element depending on n, plus an
+L-independent bucket-dict term that this script does not model at all. The
+constants here are deliberately NOT updated -- 40 x 3.0 = 120 B/element covers
+the measured range at arity 2, and changing them would move every row of a
+frontier table published under the old numbers. The gate that uses the measured
+figure, and refuses a run rather than describing it, is in remote/dst_cells.py.
 """
 import argparse, math
 

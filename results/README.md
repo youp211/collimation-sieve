@@ -42,3 +42,15 @@ bound. Only the 3,600-seed row is kept.
 `~/math/remote/`, outside the repository, until this date. Results recorded
 here before now were not reproducible from the repository alone. The copy in
 `remote/` is byte-identical to the one that ran.
+
+## memcal.csv
+
+Not a run record: a calibration table. One row per cell measured by
+`analysis/memcal.py` -- predicted peak live elements against the peak RSS one
+worker actually reached. It is tracked for the same reason as the run records:
+`remote/dst_cells.py` refuses runs on the strength of these numbers, and
+`regress.py`'s `memory-model` gate re-checks the model against this file, so a
+drift in either shows up as a failing gate rather than as an OOM. See
+CHANGELOG 48; regenerate with
+
+    python3 ../analysis/memcal.py --cells 40:17,98:21 --budget 64 --out memcal.csv

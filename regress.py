@@ -111,6 +111,106 @@ def g_recovery():
     if abs(r[0]-true) > 4*r[1]: return f"recovered {r[0]:.3f} vs true {true}"
     return None
 
+def _dst_cells():
+    """The gate's subject, imported from remote/ rather than reimplemented.
+    CHANGELOG 19 is what reimplementing a thing under test costs."""
+    sys.path.insert(0, os.path.join(HERE, "remote"))
+    import dst_cells
+    return dst_cells
+
+
+@gate("memory-model",
+      "CHANGELOG 48: predicted peak RSS is never below measured, 29 cells")
+def g_memory_model():
+    """results/memcal.csv is the measurement; this locks the model to it.
+
+    The direction is the whole point. A refusal gate that under-predicts lets
+    the run that CHANGELOG 37 records through, so `low` is a failure and `high`
+    is only a cost. The 1.30 ceiling is the measured worst over-prediction
+    (1.27x at n=80 budget=128 arity=3) with room for allocator noise; if a
+    future measurement exceeds it the model has drifted and should be refitted,
+    not have the ceiling raised.
+    """
+    import csv as _csv
+    dc = _dst_cells()
+    path = os.path.join(HERE, "results", "memcal.csv")
+    if not os.path.exists(path):
+        return "results/memcal.csv missing: run analysis/memcal.py"
+    rows, low, high = 0, [], []
+    for r in _csv.DictReader(open(path)):
+        pred = dc.peak_bytes(int(r["n"]), int(r["budget"]), int(r["levels"]),
+                             int(r["arity"]), r["mode"])
+        ratio = pred / int(r["rss_bytes"])
+        cell = f'n={r["n"]} b={r["budget"]} L={r["levels"]} {r["mode"]}'
+        if ratio < 1.0: low.append(f"{cell} {ratio:.2f}x")
+        if ratio > 1.30: high.append(f"{cell} {ratio:.2f}x")
+        rows += 1
+    if rows < 29: return f"only {rows} calibration rows; 29 were measured"
+    if low: return f"UNDER-predicts (would not refuse an OOM): {low}"
+    if high: return f"over-predicts past 1.30x (refuses runs that fit): {high}"
+    return None
+
+
+@gate("memory-refusal",
+      "CHANGELOG 48: the gate refuses CHANGELOG 37's cell and passes one that fits")
+def g_memory_refusal():
+    """Both directions. A gate that refuses everything also never OOMs."""
+    import contextlib, io
+    dc = _dst_cells()
+    with contextlib.redirect_stdout(io.StringIO()):   # it prints a table a call
+        return _refusal_checks(dc)
+
+
+def _refusal_checks(dc):
+    class A:                      # the fields memory_gate reads
+        budget, arity, mode, force_memory = 64, 2, "mask", False
+        ram = 64.0                # GiB, CHANGELOG 37's machine
+
+    # the cell that died: n=108 L=23 at 27 procs
+    keep, rc = dc.memory_gate([(108, 23)], A, 27)
+    if keep: return "did not refuse n=108 L=23 at 27 procs against 64 GiB"
+    if rc != 1: return f"refused but carried exit code {rc}"
+
+    # the boundary: accepted at exactly as many workers as fit, refused at one
+    # more. This is the arithmetic the OOM turned on, so it is checked on both
+    # sides rather than only where it is comfortable.
+    per = dc.peak_bytes(108, 64, 23, 2, "mask")
+    fit = int(A.ram * 2 ** 30) // per
+    if fit < 1: return f"n=108 L=23 predicted at {per/2**30:.1f} GiB/proc"
+    keep, _ = dc.memory_gate([(108, 23)], A, fit)
+    if not keep: return f"refused n=108 L=23 at {fit} procs, which fits"
+    keep, _ = dc.memory_gate([(108, 23)], A, fit + 1)
+    if keep: return f"accepted n=108 L=23 at {fit + 1} procs, which does not"
+
+    # a cell that fits must not be refused
+    keep, rc = dc.memory_gate([(40, 17)], A, 27)
+    if not keep: return "refused n=40 L=17 at 27 procs, which needs ~2 GiB"
+    if rc != 0: return f"passed a fitting cell but carried exit code {rc}"
+
+    # mixed: the fitting cell survives, the other does not, exit code is set
+    keep, rc = dc.memory_gate([(40, 17), (108, 23)], A, 27)
+    if keep != [(40, 17)]: return f"mixed list kept {keep}"
+    if rc != 1: return f"mixed list carried exit code {rc}"
+
+    # mask_fast pays no bucket dict, so a cell that budget 1024 refuses under
+    # mask must pass under mask_fast -- the measured 61.5 MiB vs 2.2 MiB term
+    class B(A):
+        budget, ram = 1024, 2.0
+    if dc.memory_gate([(80, 6)], B, 27)[0]:
+        return "budget 1024 at 27 procs passed under mask, with 2 GiB"
+    class C(B):
+        mode = "mask_fast"
+    if not dc.memory_gate([(80, 6)], C, 27)[0]:
+        return "mask_fast refused a cell whose dict it never builds"
+
+    # --force-memory runs it anyway
+    class F(A):
+        force_memory = True
+    keep, _ = dc.memory_gate([(108, 23)], F, 27)
+    if keep != [(108, 23)]: return "--force-memory did not override the refusal"
+    return None
+
+
 @gate("grid-refusal", "FINDINGS 7: strict_crossing refuses a grid too coarse")
 def g_refusal():
     pts = [(16, 10, 1000), (32, 1000, 1000), (64, 1000, 1000)]
@@ -134,8 +234,11 @@ def g_pct_coverage():
     return None if cov >= 0.90 else f"percentile coverage {cov:.3f} of {tot}, want >=0.90"
 
 @gate("kinked-bias",
-      "FINDINGS 16: the kinked bias is +0.044 and IRREDUCIBLE on an integer "
-      "grid. Locks the magnitude so a change to it is caught.")
+      "Locks +0.044 on the UNCALIBRATED kinked curve at b50 = 18.06, as a "
+      "change-detector for that curve. Not a property of the estimator: the "
+      "same curve gives +0.0015 with the crossing on a grid point and -0.109 "
+      "at 0.8 of a step, and the ranking of the fits changes with it "
+      "(CHANGELOG 47, 49). FINDINGS 16's 'IRREDUCIBLE' is true at this offset.")
 def g_kinked_bias():
     def kinked(b, segs=((0.6, 21.0), (1.0, 4.0), (10.0, 10.0))):
         x = math.log2(b) - math.log2(18.06); y, rem = 0.0, abs(x)

@@ -853,3 +853,460 @@ no shift aligns an alternation whose period matches but whose peaks do not.
 The gate is kept, documented in `predict.py` as an envelope fit and not a
 mechanism, because what it does -- extrapolate total loss across budgets on one
 parameter where lambda needs two and still fails -- is the result.
+
+## 47. The coverage gate was testing a quantity nothing quotes (2026-12-22)
+
+`analysis/test_estimators.py` had reported two failures since entry 16:
+coverage 0.887 and 0.845 against nominal 0.95. The failure was honest --
+`point +- 1.96 SE` really does not cover -- but section 15 had already
+established why, and had already moved the project's own reporting to
+percentile intervals (`analysis/remeasure.py`, and `regress.py`'s
+`percentile-coverage` gate). The gate went on failing for two sessions against
+a quantity nothing quotes any more. Nothing was wrong with the number it
+printed; it was aimed at the wrong estimator.
+
+Reproduced first, on an independent RNG stream, 4,000 replicates per curve:
+
+    logistic              0.900    mean bias -0.003    mean SE / rms 0.98
+    kinked (as measured)  0.844    mean bias +0.047    mean SE / rms 0.82
+
+which confirms section 15 against entry 16: on a correctly specified curve the
+SE magnitude was never the defect. The mechanism, measured rather than argued:
+
+- **62%** of the error variance on the logistic curve is BETWEEN bracketing
+  pairs, not within one. Each pair carries its own conditional offset -- -0.119
+  for 17-18 and +0.047 for 18-19 -- which is interpolation bias, not noise, and
+  the delta formula describes only the within-pair binomial part.
+- **corr(|error|, quoted SE) = -0.53**, on both curves. The SE is computed from
+  the chosen pair's own counts, so it is smallest exactly where the bracket
+  lands worst. No scale factor repairs an interval anti-correlated with the
+  error it has to cover, which is why none of them did.
+
+Entry 16's "SE low by ~1.15x" and "~1.38x" are recoverable as the k for which
+`|err| <= k*SE` covers 0.95: measured k = 2.40 and 2.70, which are 1.23x and
+1.38x times 1.96. They were coverage-calibrated factors reported as SD ratios.
+The measured SD ratios are 1.03 and 1.24. So the restatement of
+`budget50 = 18.06 +- 0.09` as `+- 0.11` applied exactly the inflation factor
+entry 16 itself ruled out in the sentence that prescribed the bootstrap.
+
+### Four further defects in the same file, each found by running it
+
+a. `sys.path.insert(0, "/home/claude/analysis")` hardcoded one container's
+   path. Dead rather than fatal -- Python puts the script's own directory on
+   `sys.path` anyway -- but it sits AHEAD of that directory, so anywhere that
+   path exists it shadows the real `fitlib`. `bootcheck.py` beside it already
+   used its own directory.
+
+b. **Test 4 ranked the grid, not the estimators.** It ran at the single truth
+   b50 = 18.06. The kinked curve's steep core is +-0.0286 in log2(b) and one
+   grid step at b=18 is 0.0780, so the core spans 0.73 of a grid step and the
+   bias of a local interpolator is a function of WHERE the crossing sits
+   between grid points. Swept across that interval, 600 replicates each:
+
+       b50     frac    strict      band    window   least bias
+       18.00   0.00   +0.0015   +0.0091   +0.0282   strict
+       18.06   0.06   +0.0501   +0.0217   +0.0322   band
+       18.25   0.26   +0.1117   +0.0420   +0.0422   band
+       18.35   0.36   +0.1041   +0.0363   +0.0362   window
+       18.50   0.51   -0.0061   -0.0295   -0.0325   strict
+       18.80   0.80   -0.1090   -0.0419   -0.0949   band
+
+   `strict` runs from +0.0015 with the crossing on a grid point to +0.1117 a
+   quarter of the way along, and the least-biased estimator changes three times
+   across the interval. One offset cannot rank them, and 18.06 is one offset.
+   This is also why `band` scored best on synthetic data and worst on real:
+   section 16's "+0.044 and IRREDUCIBLE on an integer grid" is true AT 18.06,
+   and is a statement about that offset rather than about the estimator.
+
+c. Test 4 called `window_crossing(pts)`, whose `log_x` **defaults to False**,
+   against `strict` and `band`, which default to True. So it compared a fit in
+   budget units with two fits in log2(budget) units, which adds about +0.068 to
+   window's apparent bias at every offset measured. Now passed explicitly.
+
+d. **Test 3 never compared two grids.** Its coarse grid, (12, 16, 20, 24, 28),
+   spans a rate gap of about 0.6 and is refused by `strict_crossing` on every
+   draw of both curves -- 0 of 200 accepted, each -- whereupon the test printed
+   "refusing a bad grid is correct behaviour  PASS". The refusal is correct
+   behaviour and deserves a test, but it had been standing in for the agreement
+   test, and the agreement was never once run. Exactly the shape of 19 and 23: a
+   check that could not fail.
+
+### What the gate does now
+
+Test 2 asserts the **bootstrap percentile** interval, which is what the project
+quotes. The delta-SE and bootstrap-SE coverages are still printed, because they
+are in the record, but as diagnostics beside the mean SEs and the empirical
+rms, so the "SE magnitude was never the defect" conclusion is visible in the
+output rather than only in this file. The mechanism numbers -- between-bracket
+share of variance, corr(|err|, SE), bias as a fraction of rms -- are printed
+too. Test 3 is split into 3a refusal and 3b agreement against (14, 16, 18, 20,
+22), accepted 200 of 200 on both curves. Test 4 is the sweep above. A new test
+0 checks the gate's own instruments before anything is concluded from them.
+
+Draws now use `random.binomialvariate` (Python 3.12+) rather than summing `t`
+Bernoulli trials: same distribution, measured 65x faster, which is what buys
+1,200 replicates where section 14 showed 400 was underpowered. Test 0a checks
+it against the exact binomial and against Bernoulli sums; test 0c checks this
+file's resampler against `bootlib.boot` itself (mean |endpoint difference|
+0.015 at B=200). **`bootlib` is deliberately untouched**: it is on the
+reporting path for `remeasure.py`, and changing its RNG consumption would
+silently re-baseline every interval the project has published (entry 21).
+
+### Verification
+
+Ten seeds, 1,200 replicates each, all passing, 7 s per run:
+
+    logistic  0.950 0.944 0.952 0.959 0.960 0.943 0.951 0.951 0.953 0.953
+    kinked    0.900 0.892 0.912 0.896 0.904 0.876 0.894 0.887 0.905 0.878
+
+`regress.py`'s ten gates still pass, 0 failed, 0 known-broken.
+
+The kinked band is two-sided and labelled `PASS (KNOWN RESIDUAL, not nominal)`
+in the output, so nobody can read it as nominal coverage. The +0.049 bias is
+about 0.57 rms and drags coverage below 0.95 however the interval is built; no
+interval construction repairs a biased estimator.
+
+### Two thresholds of mine that were hair-trigger first
+
+Recorded because they are entry 23 over again. The first band, 0.84..0.91, came
+from section 15's single 600-replicate figure of 0.873 and failed on seed 11 at
+0.912. The second, 0.866..0.936, came from five seeds and the binomial SE of one
+run and left seed 41 at 0.876 only 1.2 SE clear of the floor. The band in the
+file is the seven-seed mean +- 4x the **between-seed** sd (0.0112), which is
+measurably wider than one run's own binomial SE (0.0088). A threshold drawn from
+one run, or from a dispersion estimate narrower than the thing it bounds, is
+hair-trigger whatever its nominal justification.
+
+### A correction to section 15 falls out of this
+
+Section 15 gives kinked percentile coverage as 0.873 from one 600-replicate run.
+Re-measured at 8,400 replicates across seven seeds: **0.896**, between-seed sd
+0.0112, so a single run's 0.873 is about 1.7 SE low. Section 14 is the entry
+that catches exactly this, one section earlier, about this same quantity. The
+residual's existence and its attribution to bias are unchanged; only the figure
+moves.
+
+## 48. 40 B/element was wrong in a way no constant could fix (2026-12-22)
+
+CHANGELOG 37 ended "`remote/dst_cells.py` should refuse a cell whose predicted
+peak times the process count exceeds available memory. Not yet implemented."
+It is implemented now, and the figure it needed was measured rather than
+replaced with a better guess.
+
+`analysis/memcal.py` is the instrument: one child process per cell runs one
+trial and reports its own peak RSS, with a child that does nothing giving the
+baseline. 29 cells, n 40-272, L 5-23, budget 64-1024, arity 2 and 3, CPython
+3.12.16 x86_64; the table is `results/memcal.csv`. One seed per cell is enough
+because peak RSS is set by the pool's shape, not by the values in it.
+
+Three things the 40 B figure leaves out, each measured separately:
+
+| what | measured |
+| --- | --- |
+| live copies of the pool at the peak level | 1.5, not 1 |
+| per element, by n | 64 B at n=40, 88 B at n=98, 112 B at n=272 |
+| the bucket dict of one collimation | 61.5 MiB at budget 1024, L-independent |
+
+The 1.5 is `collimate` building `out` while `pool` is still referenced: `out`
+holds npool/arity vectors of up to m elements, so half the pool again. The
+n-dependence is a list slot plus a Python int rounded up to pymalloc's 16 B
+size class -- 40, 56, 72 B as n crosses 30-bit digit boundaries -- which is why
+no constant can express it and why the correction is not a safety factor. The
+third term scales with m^arity and not with L at all, so it is invisible at
+budget 64 (0.3 MiB) and dominant at budget 1024. `mask_fast` does not pay it:
+2.2 MiB against `mask`'s 61.5 MiB at the same cell, which is the first
+independent check of the claim in `collimate_fast`'s docstring that it builds
+no dict. The gate is therefore mode-dependent.
+
+Model: `(1.5 * elem + 4) * peak_elements + copies * (elem + 6) * budget^arity +
+16 MiB`, with `elem` the rounded int size, `copies` 1 at arity 2 and 1.5 above
+it (arity > 2 also holds the full product tensor), and `peak_elements`
+FINDINGS 23's `max over j of 2^(L-j) * min(2^(2^j), budget)`. Over the 29 cells
+it lands between 1.025x and 1.273x of measured RSS -- always above, which is
+the only direction a refusal gate may err in. Lowest margin at the largest cell
+measured, n=98 L=21: 1,424 MiB predicted, 1,389 MiB measured.
+
+On CHANGELOG 37's own cells, at 27 workers against 64 GB: n=108 L=23 needs
+148.9 GiB, not the 67 GiB the 40 B figure gave (that figure is reproduced
+exactly as 2^26 elements x 40 B x 27, so 37's number was right about its own
+arithmetic and wrong about the constant). The gate refuses it and reports that
+11 workers would fit.
+
+**n=98 L=21 is not explained.** It needs 1.39 GiB a worker, 37.6 GiB at 27 --
+under 64 GB, and the gate as written would let it run, yet CHANGELOG 37 records
+that it did not print either. So either dst had under 60% of its memory
+available when the run was queued, which `MemAvailable` would have caught and
+total RAM would not, or something outside the pool and the bucket dict is
+involved. The model is not claimed to cover that cell's failure, and this is
+left open rather than absorbed into a larger safety factor, which would have
+hidden it.
+
+What the gate does: computes the per-worker peak before anything is created,
+prints a table of every requested cell, and drops the ones whose peak times
+`--procs` exceeds memory. Memory is `MemAvailable` from /proc/meminfo, not the
+machine's size, since 37's 64 GB was the size. A refused cell is not run and
+not recorded -- a row saying "refused" would be a measurement that was never
+made, and CHANGELOG 18's no-op-that-reports-success is the failure mode being
+avoided. The exit code is 1 when anything was refused, so an unattended queue
+notices; `--force-memory` runs it anyway and `--ram` overrides the detection.
+
+Verified, since a gate that passes for the wrong reason is worse than one that
+fails honestly:
+
+- it refuses n=108 L=23 at 27 procs against 64 GiB, exits 1, and leaves no CSV
+  behind;
+- it accepts the same cell at exactly the 11 workers that fit and refuses it at
+  12, so the arithmetic is checked on both sides;
+- a cell that fits (n=28 L=9 budget 16, 2 procs) runs, and its CSV row is
+  identical to the unpatched script's on the same seeds in every field but the
+  timestamp and the wall clock -- the gate changed nothing about what is
+  measured;
+- a mixed list runs the fitting cell, refuses the other, and still exits 1;
+- `--force-memory` overrides and records;
+- budget 1024 at 27 procs with 2 GiB is refused under `mask` and accepted under
+  `mask_fast`, which exercises the mode-dependent term.
+
+The first four and the last are a regression gate, `memory-refusal` in
+`regress.py`; `memory-model` re-checks the model against `results/memcal.csv`
+and fails if it ever under-predicts or over-predicts by more than 1.30x. Twelve
+of twelve gates pass.
+
+Scope. The constants are CPython's allocator behaviour, measured on x86_64
+CPython 3.12.16, and are not portable to another interpreter or to a build with
+a different `PyLong` layout -- `bytes_per_element` reads `sys.getsizeof` at run
+time, so the n-dependence follows the interpreter, but the 1.5 and the 16 MiB
+do not. Arity > 2 rests on three cells. No multi-worker RSS was measured: that
+each of `procs` workers pays the whole per-process cost is assumed, not shown.
+
+`analysis/feasible.py` is left alone on purpose. Its `BYTES_PER_ELEM = 40` with
+`SAFETY = 3.0` gives 120 B/element, which covers the measured 64-112 at arity 2,
+and changing it would move every row of a frontier table that was published
+under the old numbers. Its docstring now points here.
+
+
+## 49. The bias test measured the curve it was given, and three more gates
+## passed for the wrong reason (2026-12-22)
+
+FINDINGS 8 recorded test 4 of `analysis/test_estimators.py` as "not yet
+trustworthy": on the synthetic kinked curve `band` scored best (-0.003) and
+`strict` carried +0.041, the opposite of the real data, where `band` showed
++0.28 and `window` +0.55 against the validated reference. CHANGELOG 47 fixed
+half of it -- the verdict had been read off one crossing offset, which ranks the
+grid rather than the fits -- and left the other half: `kinked_rate`'s slopes
+(21, 4, 10) are FINDINGS 4's measured sequence, but its segment WIDTHS, 0.6 and
+1.0 logit units, were invented, and the curve is symmetric about the crossing
+while the measured curve is not. A symmetric curve exerts no asymmetric pull on
+a wide fit, which is why wide fits looked cheap on it.
+
+**Calibration.** `analysis/slopecal.py` (new) measures the project's own local
+logit slopes from `data/v3b.csv`, the only sweep on a consecutive-integer grid:
+every pair of adjacent integer budgets, over every swept cell, whose two rates
+are both informative. 29 pairs over 7 cells (n = 24, 28; L = 10..13). Median
+slope 14.48, range 1.95 to 35.70, and 10.3% of intervals below slope 5 -- the
+near-flat steps FINDINGS 4 describes. Of the observed variance 48.42, the
+sampling error of 400-seed rate estimates accounts for 18.26, so the curve's own
+slope sd is 5.49 and not the raw 6.96. Three slope sets come out of this and all
+three are carried, because the ranking must not depend on which is picked:
+
+| set | how | band/strict | window/band | P(\|err\| >= 0.28) band | P(\|err\| >= 0.55) window |
+| --- | --- | --- | --- | --- | --- |
+| `MEASURED_SLOPES` | as measured | 2.907 +- 0.119 | 1.578 +- 0.069 | 0.062 | 0.017 |
+| `CAL_SLOPES` (primary) | each slope shrunk by its own sampling variance, the set then rescaled to the noise-corrected variance | 1.923 +- 0.217 | 1.405 +- 0.060 | 0.074 | 0.019 |
+| `CAL_SLOPES_UNIFORM` | one shrinkage factor for all | 2.851 +- 0.093 | 1.699 +- 0.066 | 0.016 | 0.0013 |
+
+Per-point shrinkage is primary because uniform shrinkage pulls the two flat
+steps -- measured to +-1.3, and the pathology itself -- in as hard as the two
+noisiest slopes, whose SEs are 9.8 and 10.3; its slope floor is 4.56 and no flat
+step survives it. The last two columns are why that matters: under the uniform
+set the real-data figures are tail events at p = 0.016 and 0.0013, against
+0.062..0.067 and 0.017..0.021 under the other two. A curve on which the thing
+the real data showed is nearly impossible is not calibrated to it.
+
+**The curve the test now draws from** is the shape the data shows: piecewise
+linear in logit with breakpoints AT THE INTEGER BUDGETS -- where the carry
+schedule changes, which is what makes the real curve piecewise -- and one slope
+per interval drawn from the measured set. Each replicate draws a fresh profile
+and a fresh crossing, uniform across one grid step, so neither the shape nor the
+offset is this file's choice. Test 0d checks the generator before anything is
+drawn from it: `rate(b50)` is 0.5 to 0 ulp and every interval's recovered local
+slope matches the slope it was given to 1e-13.
+
+**What test 4b finds.** Offset-averaged MEAN bias is ~0 for all three fits
+(largest +-0.007), which is the point: over a symmetric offset distribution the
+single-offset biases cancel, so mean bias at one offset was never a measure of
+anything, and FINDINGS 16's "+0.044 and IRREDUCIBLE" is a fact about b50 = 18.06
+on an uncalibrated curve. The cost of a wider fit is in rms error, and there the
+ordering is the real-data ordering under every calibration: 1200 replicates x 7
+seeds x 4,000 trials per budget give rms(strict) 0.0752 +- 0.0079, rms(band)
+0.1434 +- 0.0091 and rms(window) 0.2012 +- 0.0084 on the primary set. The
+MAGNITUDES move with the calibration -- band/strict runs 1.92 to 2.91 -- so each
+calibration carries its own band rather than one shared number, and the bands
+are wide where the dispersion is wide: band/strict on the primary set is
+1.14..2.63, which is its seven-seed mean +- 4 sd and nothing tighter.
+`strict` refuses 0.2% of
+draws on the primary set and 3.5% on the raw one; `window` never refuses.
+
+Test 4a keeps the CHANGELOG 47 sweep, demoted to a diagnostic: it is the
+evidence that one offset ranks the grid and not the fits, and it still fails
+honestly if that grid dependence ever disappears.
+
+**Three more gates were found passing for the wrong reason** while this was
+measured. Each is fixed here with its own verification, and each threshold comes
+from BETWEEN-SEED dispersion, never from one run:
+
+- **Test 3b (grid agreement)** compared one coarse draw against one fine draw at
+  a 3-SE threshold. On the kinked curve the two grids carry a real systematic
+  offset of +0.0528 (600 draws, z = 23.4) -- they bracket on different pairs and
+  each pair has its own bias on a curve that is not logistic -- while the
+  per-draw spread of the difference is 0.0553. The threshold was wider than the
+  effect it was meant to catch, so the test instead fired at random, on 3.0% of
+  kinked draws and 1.2% of logistic ones over 500 draws of each. It now averages
+  40 draws and tests the mean: band -0.048..+0.036 for the logistic (seven-seed
+  mean -0.0060, sd 0.0105) and +0.011..+0.084 for the kinked (+0.0476, sd
+  0.0092). The kinked band EXCLUDES ZERO, because the disagreement is real; a
+  band centred on zero there would be a gate the project knows to be false.
+- **Test 1 (recovery)** asserted `|err| < 3 * se` on one draw. On the kinked
+  curve the bias is +0.047 and the SE 0.032, so three SEs is 1.5 biases: over 60
+  draws the test failed at random on 10%. It now averages 20 draws against bands
+  measured the same way: -0.041..+0.035 logistic, +0.025..+0.073 kinked, the
+  latter centred on the known bias.
+- **Test 0c (fast_boot vs bootlib)** used a 0.02 threshold that was chosen, not
+  measured. Seven seeds give mean |lo diff| 0.0162 +- 0.0027 and |hi diff|
+  0.0126 +- 0.0031 at 12 replicates, so 0.02 sits below mean + 2 sd and fired on
+  2 of 9 seeds. Now 0.030, above mean + 4 sd. What it must exclude is a
+  SYSTEMATIC difference between the two resamplers, of the order of the
+  interval's own width (~0.19); two bootstraps of 200 resamples differ by this
+  much from Monte Carlo error alone, and the detection floor is stated with the
+  threshold.
+
+All three were the CHANGELOG 23 defect in a new place: a threshold narrower than
+the dispersion of the thing it bounds. They had passed ten seeds in CHANGELOG
+47's verification only because the RNG stream happened to align; changing an
+earlier draw shifted it and all three began firing. A gate whose verdict depends
+on where a shared RNG stream is standing has not been verified by ten passes.
+
+One correction inside this entry, since the sequence is the evidence: the
+primary set was first written into the test file from a prototype that rescaled
+about the raw mean, 14.32, while `slopecal.py` rescales about the shrunk set's
+own mean, 13.96. The two differ by about 0.06 in every slope. The constants in
+`test_estimators.py` are now the script's output verbatim, checked equal tuple
+by tuple for all three sets, and the band/strict figure above moved from 1.884
+to 1.923 -- inside the band either way, but the file and the script must agree or
+neither can be re-derived.
+
+**Verification.** The whole suite passes on twelve seeds -- 20261219, 7, 11, 23,
+31, 41, 53, 5, 99991, 20260101, 777, 131 -- exit code 0 on each, 9 s a run. The
+test 4b bands were set from the first seven and then checked on three held out,
+99991, 20260101 and 5: every ratio lands inside every band. `regress.py` is
+unchanged in behaviour and its twelve gates pass in 10 s.
+
+**Scope.** The slopes come from one sweep file, at 400 seeds a point, over cells
+at n = 24 and 28 and L = 10..13. The family assumes slopes are independent
+between intervals, which the real schedule is not -- a budget that dumps a bit
+into one level starves the next (FINDINGS 4), so real flat steps should
+correlate with their neighbours. That is not modelled, and it is the next thing
+to measure if the ranking is ever leaned on harder than it is here. What is
+claimed is the ORDERING rms(strict) < rms(band) < rms(window) under the measured
+pathology, which is the real-data ordering, and not the magnitudes.
+
+`kinked_rate` is kept, unchanged and uncalibrated, with its defect named in the
+file: CHANGELOG 47's coverage bands were measured against it over seven seeds,
+and recalibrating the curve under test 2 would void them. `regress.py`'s
+`kinked-bias` gate keeps locking the same +0.044 at the same single offset -- as
+a change-detector for that curve, which is all it ever was; its description now
+says so instead of calling the figure irreducible.
+
+Files: `analysis/test_estimators.py`, `analysis/slopecal.py` (new),
+`regress.py` (one gate description), `FINDINGS.md` section 8.
+
+## 50. The two dead `grow` L10 cells were the entry 14 defect, one budget short (2026-12-22)
+
+`analysis/REMEASURE.tsv` carried two cells that had returned "0.5 not
+bracketed" since 2026-12-19: `grow` at L10, base 20M and base 30M. Entry 14
+had named the mechanism on a different pair of budgets and said "needs three
+points in that case"; `remeasure.py` already deepened three (the locate
+bracket `range(lo, hi + 1)` is 16, 17, 18 at L10), so a third point was not
+the fix. What happens is one step further on.
+
+**Reproduced first**, with the script as it stood, on the two cells alone
+(`--levels 10 --variants grow`, same seeds; the rows are in the TSV at
+03:33Z). Both refuse. The locate pass at 500 seeds puts budget 18 at 0.514
+(20M) and 0.508 (30M), 0.6 and 0.4 of its own SE (0.022) above 0.5, so the
+bracket is 16..18. The deep pass at 2,000 seeds puts 18 at 0.484 and 0.483,
+1.4 and 1.5 SE (0.011) below. Every deepened budget is then on one side of
+0.5 and `strict_crossing` refuses, correctly: nothing in 16..18 brackets. The
+crossing is between 18 and 19 -- a diagnostic run of budgets 16..20 on the
+deep seeds gave 19 at 0.573 and 0.570 and b50 = 18.175 and 18.191 -- and the
+locate pass, the coarser instrument, had placed it one integer low. This is
+entry 14's case exactly: the crossing within the locate estimate's noise of a
+grid budget, so which side of 18 it falls on depends on which pass is asked.
+
+**The fix is an extension pass**, not a wider bracket. After the deep pass,
+any cell that `strict_crossing` refuses as "0.5 not bracketed" with every deep
+rate on one side gets the next integer on the far side deepened on the same
+deep seeds, and is looked at again, up to `--max-extend` times (default 3).
+Only that refusal, with that pattern, triggers it. A grid whose deep rates are
+mixed about 0.5 -- a rate at or above 0.5 at a smaller budget than one below
+it -- is noise around the crossing, not a missing point; it stays refused with
+its rates recorded. A cell still unbracketed at the cap is recorded as refused,
+with the budgets that were added. Cells that bracket at depth never enter the
+pass and run the code they ran before. The TSV's note column now carries, for
+every refused or extended cell, the deep rates it saw; the params column
+carries `extend=N`; `--max-extend 0` is the pre-50 script.
+
+Deepening one wider from the start would have hidden the same thing at the
+next integer, cost 2,000 trials per budget for every cell, and said nothing
+about why. The extension costs 2,000 trials for the cells that need it and
+writes down that they did.
+
+### Verification
+
+`analysis/test_remeasure.py` (new) runs `remeasure.main()` against a synthetic
+trial whose rate is a logistic in log2(budget) at the measured median slope
+(14, entry 49), with one curve for the locate seeds and another for the deep
+seeds so that the locate bracket misses the deep crossing on purpose. Six
+scenarios, sixteen checks, all pass in 1.2 s: crossing just above the bracket
+(one budget added above, b50 within 0.3 of truth), just below (one added
+below), far above (three added, then refused, note names them and the cap),
+deep rates mixed about 0.5 (nothing added, refused, rates recorded),
+`--max-extend 0` on the first curve (the pre-50 refusal), and a crossing
+inside the bracket (no extension; b50, interval, c and se_c identical with
+the cap at 3 and at 0).
+
+On the real cells, the two 2026-12-19 commands were re-run unchanged with the
+new script (03:40Z rows). The six cells that had bracketed reproduce to the
+last digit of b50 and c -- same seeds, same code path. The two dead cells each
+extend once, to 19, and bracket on 18/19:
+
+    base 20M  grow L10  deep 16:0.068 17:0.363 18:0.484 19:0.573   b50 18.175   c 7.184
+    base 30M  grow L10  deep 16:0.075 17:0.349 18:0.483 19:0.570   b50 18.191   c 7.185
+
+`grow`'s spread L9 -> L10 is +0.470 (20M) and +0.466 (30M), beside `blind`'s
++0.475 and +0.464 from the same runs: the FINDINGS 2 direction now holds for
+both variants under the refusing estimator, at the same size. FINDINGS 2
+carries the table. `regress.py`: twelve gates pass, 10 s. No cell that worked
+changed; no gate changed.
+
+### Found, not fixed
+
+- `remeasure.py` seeds its bootstrap from `hash((variant, level)) & 0xffff`.
+  Python randomises `str` hashes per process, so that seed is a different
+  number every run (three processes gave 5239, 42696, 52708) and the
+  percentile intervals in REMEASURE.tsv are not reproducible: the 03:40Z
+  `blind` L10 base-30M row has 18.014..18.309 where the 2026-12-19 row has
+  18.007..18.299, with b50 equal to the last digit. A fixed seed (a CRC of
+  the cell's name, say) would make them reproducible from here on; it would
+  also make every re-run's interval differ from the recorded ones once,
+  which is why it is not done in this entry. Left for a decision.
+- REMEASURE.tsv's header names columns 6 and 7 `se` and `se_infl`. The
+  18:30Z rows of 2026-12-19 hold the delta-method SE and its 1.24x inflation
+  there; every row from 18:47Z on holds the 2.5% and 97.5% bootstrap bounds
+  of b50, and `se_c` holds (c_hi - c_lo)/3.92. The script's docstring now
+  says so; the record's header is left as written.
+- The `remeasure.py` docstring still described the delta-method SE and the
+  1.24x correction as what it reports; corrected to the percentile interval
+  it has reported since FINDINGS 15.
+
+Files: `analysis/remeasure.py`, `analysis/test_remeasure.py` (new),
+`analysis/REMEASURE.tsv` (ten rows appended by the runs above: two
+reproductions, eight re-measurements), `FINDINGS.md` section 2.

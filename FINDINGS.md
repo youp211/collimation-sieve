@@ -265,6 +265,28 @@ trading queries for budget costs total work.
 > No cross-level comparison for `grow` exists yet.
 >
 > **Do not quote the intervals.** See the note below.
+>
+> **Re-measured 2026-12-22 (CHANGELOG 50).** The `grow` L10 refusal was the
+> CHANGELOG 14 defect one budget on: 500 locate seeds put budget 18 at 0.514
+> (base 20M) and 0.508 (30M), so the deep grid was 16-18, and 2,000 deep seeds
+> put 18 at 0.484 and 0.483 -- every deepened budget below 0.5. `remeasure.py`
+> now extends the deep grid one integer toward the crossing in that case;
+> budget 19 measured 0.573 and 0.570 and the pair 18/19 brackets. Same
+> commands, same seeds, both bases:
+>
+> | variant | c at L9 (20M / 30M) | c at L10 (20M / 30M) | spread (20M / 30M) |
+> | --- | --- | --- | --- |
+> | blind | 6.716 / 6.715 | 7.191 / 7.179 | +0.475 / +0.464 |
+> | grow | 6.714 / 6.719 | 7.184 / 7.185 | +0.470 / +0.466 |
+>
+> The six cells that had bracketed on 2026-12-19 reproduce to the last digit
+> of b50 and c under the new script. `grow` is now measured with the refusing
+> estimator at the same spread as `blind`, so the direction stands for both
+> variants. The refused entry above is kept as written. One more thing about
+> the intervals: `remeasure.py` seeds its bootstrap from `hash((variant,
+> level))`, which Python randomises per process, so the interval endpoints in
+> REMEASURE.tsv differ run to run while b50 does not (CHANGELOG 50, found and
+> left for a decision).
 
 
 ## Established: results about measuring it
@@ -377,6 +399,29 @@ The 1.15x inflation factor is retired. `analysis/remeasure.py` now quotes
 percentile intervals.
 
 
+#### Re-measured (2026-12-22, CHANGELOG 47)
+
+The kinked percentile figure of 0.873 above was one 600-replicate run.
+Re-measured at 8,400 replicates across seven seeds: **0.896**, between-seed sd
+0.0112, so 0.873 sits about 1.7 SE low. This is the error section 14 records,
+one section earlier and about this same quantity.
+
+The residual and its name do not change: it is the +0.049 bias, about 0.57 rms,
+and no interval construction repairs a biased estimator. What changes is the
+figure, and with it the band that `analysis/test_estimators.py` locks.
+
+Two mechanism numbers are added, both measured over 4,000 replicates per curve
+and both now printed by that gate:
+
+- 62% of the error variance on the logistic curve is BETWEEN bracketing pairs
+  (30% on the kinked curve). Each pair carries its own conditional offset,
+  -0.119 for 17-18 and +0.047 for 18-19 on the logistic curve, which is
+  interpolation bias rather than noise.
+- corr(|error|, quoted delta SE) = -0.53 on the logistic curve and -0.56 on the
+  kinked one. The SE comes from the chosen pair's own counts, so it is smallest
+  exactly where the bracket lands worst. That, and not the scale, is why no
+  inflation factor ever worked.
+
 ### 14. The coverage figure itself was one underpowered run
 
 The 1.24x SE understatement quoted all session came from a single 400-replicate
@@ -438,7 +483,7 @@ whole two-pass procedure, bracket selection included, or it will keep
 measuring the wrong variance.
 
 
-### 8. Validation gate (known-failing)
+### 8. Validation gate (known-failing as written; see the 2026-12-22 update)
 
 `analysis/test_estimators.py` draws synthetic binomial data from a known
 crossing and checks the estimators against it. Four tests: recovery, SE
@@ -462,6 +507,34 @@ where band showed +0.28 against the validated reference. So the kink model
 does not reproduce the real pathology: the segment widths put the bend
 somewhere different relative to the grid. Until that is calibrated against
 the measured logit slopes, the real-data comparison is the better evidence.
+
+**Update 2026-12-22 (CHANGELOG 47 and 49).** Everything above is kept as it
+was measured; none of it holds now. The suite is five tests, numbered from 0
+because the gate's own instruments are checked first, and it passes on twelve
+seeds with exit code 0.
+
+- The coverage failure was a quantity nothing quotes. Since FINDINGS 15 the
+  project quotes the bootstrap PERCENTILE interval, and that covers 0.951 on
+  the logistic curve and 0.896 on the kinked one, the latter a known residual
+  of the +0.049 bias rather than a defect (CHANGELOG 47).
+- Test 4's verdict no longer comes from one crossing offset or from an
+  uncalibrated curve. `analysis/slopecal.py` measures the project's own local
+  logit slopes -- 29 adjacent-integer pairs over 7 cells, median 14.48, 10.3%
+  below slope 5 -- and the test draws a fresh slope profile and a fresh
+  crossing per replicate. Offset-averaged mean bias is ~0 for all three fits;
+  the cost of a wider fit is in rms error, where strict < band < window under
+  every calibration, matching the real-data ordering. The +0.041 and -0.003
+  above were a symmetric curve with invented segment widths, read at one offset.
+- Three gates were then found passing for the wrong reason -- recovery, grid
+  agreement and the fast_boot instrument check -- each with a threshold narrower
+  than the dispersion of what it bounds, and each is fixed with bands measured
+  over seven seeds (CHANGELOG 49). The grid-agreement band for the kinked curve
+  excludes zero: the two grids really do disagree, by +0.053.
+
+What is claimed is the ordering of the three fits under the measured pathology,
+not the magnitudes, which move with the calibration. The real-data comparison
+(band +0.28, window +0.55) is no longer the only evidence, but it remains the
+only evidence from the simulator itself.
 
 Note on tag ordering: v0.3 points at 41d2d76, which predates this entry. The
 snapshot it attests to carries 18.06 +- 0.09, now restated as +- 0.11.

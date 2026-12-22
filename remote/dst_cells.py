@@ -17,6 +17,13 @@ Resumable: a cell already in the CSV at >= the requested seed count is skipped.
 SIGINT-safe: workers ignore it, the parent records the completed batches and
 stops (the defect in CHANGELOG 22).
 
+Memory-gated: before anything is created, every requested cell's per-worker
+peak is predicted and the cell is REFUSED if that times --procs exceeds
+MemAvailable. CHANGELOG 37 is a run this would have stopped; CHANGELOG 48 is
+where the per-element cost was measured. --ram overrides the detection,
+--force-memory overrides the refusal, and the exit code is 1 if anything was
+refused.
+
 Seed counts. An earlier version of this docstring argued that a few hundred
 seeds classify a cell decisively, because measured rates were either 0.47-1.00
 or below 1e-3 with nothing between. That band is populated -- see CHANGELOG 39:
@@ -43,6 +50,136 @@ FIELDS = ["utc", "n", "budget", "levels", "arity", "mode", "carry", "seeds",
 LOSS_FIELDS = ["utc", "n", "budget", "levels", "arity", "carry", "seeds",
                "level_index", "mean_loss", "n_obs"]
 STOP = False
+
+
+# --- predicted peak memory -------------------------------------------------
+#
+# CHANGELOG 37: a loss profile at n=108 L=23 with --procs 27 was queued against
+# 64 GB of RAM and every worker died with BrokenPipeError, which is the OOM
+# killer taking the parent. The formula that predicts it was already in this
+# repository and was not consulted. This is that formula, applied here before
+# the run starts, with the per-element cost measured rather than assumed.
+#
+# FINDINGS 23 gives peak live elements as max over j of 2^(L-j) * min(2^(2^j),
+# budget). The 40 B/element figure in analysis/feasible.py counts one pointer
+# plus one small int and nothing else; CHANGELOG 37 records that two cells that
+# fit on paper under it still died. Measured against peak RSS of a single
+# worker over 29 cells (n 40-272, L 5-23, budget 64-1024, arity 2 and 3,
+# analysis/memcal.py), real cost is:
+#
+#   * 1.5 live copies of the pool at the peak level, not one. Collimation
+#     builds `out` while `pool` is still referenced, and `out` holds
+#     npool/arity vectors of up to m elements, so half the pool again.
+#   * each element is a list slot (8 B) plus a Python int rounded up to
+#     pymalloc's 16 B size class, so it grows with n: 40 B at n=40, 56 B at
+#     n=98, 72 B at n=272. A constant cannot express this.
+#   * mask and interval build a dict of every one of the m^arity products
+#     inside one collimation. That term does not scale with L and dominates at
+#     large budget: 61.5 MiB at budget 1024 with a 4,096-element pool.
+#     mask_fast builds no such dict (2.2 MiB at the same cell), as the
+#     docstring of collimate_fast claims, so the term is mode-dependent.
+#
+# Over those 29 cells the prediction lands between 1.02x and 1.27x of measured
+# RSS -- always above, which is what a refusal gate needs, and never by more
+# than 27%. The largest cell checked, n=98 L=21 at 16.8M peak elements, was
+# predicted at 1,423 MiB and measured at 1,389 MiB.
+
+ELEM_LIVE = 1.5             # live copies of the pool at the peak level
+ELEM_SLACK = 4              # B/element unaccounted for: vector list objects,
+                            # allocator slack. Measured residual, rounded up.
+PROD_SLACK = 6              # same, per product held in the bucket dict
+PROC_FIXED = 16 << 20       # interpreter, imports and arena slack per worker:
+                            # 11.2 MiB measured for a child that only imports
+                            # sieve_modes, plus a residual under 2.5 MiB.
+
+
+def bytes_per_element(n):
+    """One pool element: a list slot plus the int it points at, rounded to
+    pymalloc's 16 B size class. Measured, not assumed -- see the block above."""
+    return 8 + 16 * ((sys.getsizeof((1 << n) - 1) + 15) // 16)
+
+
+def peak_elements(L, budget, arity=2):
+    """FINDINGS 23's peak live elements: max over levels of pool size times
+    vector length. Same quantity analysis/feasible.py's shape() returns."""
+    peak, npool, m = 0, arity ** L, 2
+    while npool > 1:
+        peak = max(peak, npool * m)
+        m = min(m ** arity, budget)
+        npool //= arity
+    return peak
+
+
+def peak_bytes(n, budget, L, arity=2, mode="mask"):
+    """Predicted peak RSS of ONE worker on this cell, in bytes."""
+    eb = bytes_per_element(n)
+    total = (ELEM_LIVE * eb + ELEM_SLACK) * peak_elements(L, budget, arity)
+    if mode != "mask_fast":
+        copies = 1.0 if arity == 2 else 1.5   # arity > 2 also holds the full
+        total += copies * (eb + PROD_SLACK) * budget ** arity  # product tensor
+    return int(total) + PROC_FIXED
+
+
+def available_bytes():
+    """MemAvailable: the kernel's own estimate of what new processes can get
+    without swapping. Total RAM is the wrong number -- CHANGELOG 37's 64 GB was
+    the machine's size, not what was free when the run was queued."""
+    try:
+        with open("/proc/meminfo") as f:
+            for line in f:
+                if line.startswith("MemAvailable:"):
+                    return int(line.split()[1]) * 1024
+    except (OSError, ValueError, IndexError):
+        pass
+    return 0
+
+
+def _mem(b):
+    """GiB reads as 0.0 for anything under ~50 MiB, and the refusal message has
+    to be checkable by eye."""
+    return f"{b/2**30:.1f} GiB" if b >= 2 ** 30 else f"{b/2**20:.0f} MiB"
+
+
+def memory_gate(cells, a, procs):
+    """Drop cells whose predicted peak times `procs` exceeds available memory.
+
+    Returns (cells to run, exit code to carry). A refused cell is not run and
+    not recorded: an OOM-killed run records nothing either, and a row saying
+    "refused" would be a measurement that was never made.
+    """
+    ram = int(a.ram * 2 ** 30) if a.ram else available_bytes()
+    if not ram:
+        print("  memory gate: /proc/meminfo has no MemAvailable; pass --ram "
+              "GiB to enable the check. Running unchecked.\n", flush=True)
+        return cells, 0
+    print(f"  memory gate: {ram/2**30:.1f} GiB available"
+          f"{'' if a.ram else ' (MemAvailable)'}, {procs} procs, "
+          f"mode={a.mode}, arity={a.arity}, budget={a.budget}")
+    print(f"  {'cell':<14}{'peak elems':>14}{'GiB/proc':>10}{'GiB total':>11}"
+          f"{'procs fit':>11}  verdict")
+    keep, refused = [], 0
+    for (n, L) in cells:
+        per = peak_bytes(n, a.budget, L, a.arity, a.mode)
+        total = per * procs
+        fit = ram // per
+        ok = total <= ram
+        print(f"  n={n} L={L:<9}{peak_elements(L, a.budget, a.arity):>14,}"
+              f"{per/2**30:>10.2f}{total/2**30:>11.2f}{fit:>11}  "
+              f"{'ok' if ok else ('FORCED' if a.force_memory else 'REFUSED')}",
+              flush=True)
+        if ok or a.force_memory:
+            keep.append((n, L))
+        else:
+            refused = 1
+            tail = ("" if fit else " (one worker does not fit either: lower L, "
+                    "or use --mode mask_fast, which builds no bucket dict)")
+            print(f"      refused: needs {_mem(total)}, {_mem(ram)} "
+                  f"available. Run it with --procs "
+                  f"{max(fit, 1)}{tail}, or override with --force-memory.",
+                  flush=True)
+    print(flush=True)
+    return keep, refused
+
 
 
 def _on_sigint(signum, frame):
@@ -219,6 +356,16 @@ def main():
                          "10->0.0689.")
     ap.add_argument("--base", type=int, default=11_000_000)
     ap.add_argument("--procs", type=int, default=0)
+    ap.add_argument("--ram", type=float, default=0.0,
+                    help="GiB of memory the run may use. 0 reads MemAvailable "
+                         "from /proc/meminfo, which is what a worker can "
+                         "actually get; the machine's total size is not that "
+                         "number. Cells whose predicted peak times --procs "
+                         "exceeds it are refused, which is CHANGELOG 37.")
+    ap.add_argument("--force-memory", action="store_true",
+                    help="run a cell the memory gate refuses. Prints the "
+                         "prediction and runs anyway; CHANGELOG 37 is what "
+                         "that costs when the prediction is right.")
     ap.add_argument("--out", default="dst_cells.csv")
     ap.add_argument("--sweep", default="",
                     help="comma-separated carry policies to run in turn on the "
@@ -245,6 +392,10 @@ def main():
     sm.ADAPTIVE_LAMBDA = a.lam
     procs = a.procs or cpu_count()
     cells = [tuple(int(x) for x in c.split(":")) for c in a.cells.split(",")]
+    cells, refused = memory_gate(cells, a, procs)
+    if not cells:
+        print("no cell fits in memory; nothing to run.")
+        return refused or 1
     if not os.path.exists(a.out):
         with open(a.out, "w", newline="") as f:
             csv.writer(f).writerow(FIELDS)
@@ -278,12 +429,12 @@ def main():
                 rc = _run_cells(a, procs, cells) or rc
             if STOP:
                 break
-        return rc
+        return rc or refused
     if a.deficit:
-        return _run_deficit(a, procs, cells)
+        return _run_deficit(a, procs, cells) or refused
     if a.loss:
-        return _run_loss(a, procs, cells)
-    return _run_cells(a, procs, cells)
+        return _run_loss(a, procs, cells) or refused
+    return _run_cells(a, procs, cells) or refused
 
 
 def _run_cells(a, procs, cells):
