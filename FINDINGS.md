@@ -837,9 +837,11 @@ mask-versus-interval was never going to turn on cost.
 spanning solving, dead, divergent, arity-3 and arity-4 cells, both modes. 80
 levels, under a second, `--record` to re-baseline.
 
-The gates in `regress.py` check PROPERTIES, and every one of them passed while
-two headline claims were wrong -- a property test cannot see a changed
-execution path that still satisfies the property.
+The gates in `regress.py` check PROPERTIES (all but `golden-trace`, which
+since CHANGELOG 52 runs this pin from inside the runner), and every one of
+those property gates passed while two headline claims were wrong -- a
+property test cannot see a changed execution path that still satisfies the
+property.
 
 Validated against four perturbations: removing the bucket size-weighting (147
 differences), an off-by-one in the interval range (99), masking t+1 bits (120).
@@ -849,8 +851,20 @@ budget exactly, which never occurs in the pinned cells. Recorded as a coverage
 gap rather than claimed as coverage.
 
 Limitation: it pins behaviour to this Python's `random` module. `choices` and
-`sample` are implementation details, so an upgrade can require deliberate
-re-baselining. The golden file carries the version it was made with.
+`sample` are implementation details, so an interpreter change CAN change the
+traces, and an upgrade can require deliberate re-baselining. Since CHANGELOG
+51 the benchmark reports the two things separately: a trace difference exits
+1 whatever the interpreter; identical traces on a new interpreter exit 0, say
+so in the OK line, and are recorded in the golden file's `python_verified`
+list with `--accept-python`, while `python` stays the interpreter the traces
+were recorded with. Between the recording (62db030, 2026-12-20 02:54Z,
+CPython 3.10.12) and 2026-12-22, on any interpreter but 3.10.12 the version
+check alone made the benchmark exit 1 with every trace identical -- on
+3.13.18, measured, and on 3.12.16 as reported from the pc, the interpreter
+CHANGELOG 48 records (entries 47 and 49 ran on 3.12 or later; 50 carries no
+interpreter record of its own) -- so on those interpreters it pinned
+nothing; only on 3.10.12 did its exit code speak for the traces (CHANGELOG
+51).
 
 ### 22. The mask rule is bitwise-decomposable; the interval rule is not
 

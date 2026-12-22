@@ -1310,3 +1310,394 @@ changed; no gate changed.
 Files: `analysis/remeasure.py`, `analysis/test_remeasure.py` (new),
 `analysis/REMEASURE.tsv` (ten rows appended by the runs above: two
 reproductions, eight re-measurements), `FINDINGS.md` section 2.
+
+## 51. The behaviour pin was red for the interpreter, not for the behaviour
+## (2026-12-22)
+
+`bench/benchmark.py` is the project's one BEHAVIOUR pin; the gates in
+`regress.py` are property gates. Its `diff()` compared the interpreter
+version recorded in `golden.json` with the running one and appended the
+mismatch to the SAME list as the per-level trace differences; `main()` then
+printed `BENCHMARK CHANGED` and exited 1 whenever that list was non-empty.
+So on any interpreter but the one that recorded `golden.json` the benchmark
+was red before a single trace had been compared, and its exit code said
+nothing about the traces.
+
+Reproduced first, with `bench/benchmark.py` as committed at entry 50 and the
+real `golden.json`, on CPython 3.13.18:
+
+    $ python3 bench/benchmark.py; echo exit=$?
+    BENCHMARK CHANGED: 1 difference(s)
+
+      python 3.10.12 -> 3.13.18   (RNG internals may differ; see the module docstring)
+
+    If the change is intended, re-record and commit the golden.json diff
+    so the behaviour change is reviewable in the history.
+    exit=1
+
+One difference, and it is not a trace. The traces are byte-identical: the
+first 16 hex digits of a sha256 over the `cells` object as canonical JSON,
+`json.dumps(cells, sort_keys=True, separators=(',', ':'))`, are
+`e1ee3944728a35be` for `golden.json` (recorded on 3.10.12) and for a fresh
+`collect()` on 3.13.18 alike; the command is under Verification. The exit 1
+was the interpreter line alone.
+
+How long it had been so, from the history. `golden.json` was recorded at
+62db030 (2026-12-19 19:54 -0700, which is 2026-12-20 02:54Z) with
+`"python": "3.10.12"`, and no later commit has touched it. Entries 47-50 all
+first appear in efdef86 (2026-12-22), where `golden.json` still says 3.10.12
+and `benchmark.py` still puts the version into `diff()` (its lines 58-60).
+Which interpreter produced them: entry 48 states CPython 3.12.16, where its
+memory constants were measured; entry 47 moved `test_estimators.py` to
+`random.binomialvariate`, which exists from Python 3.12, and entry 49 ran
+that suite on twelve seeds, so neither ran on 3.10; entry 50 carries no
+interpreter record of its own. Each of 48, 49 and 50 reports "twelve gates
+pass". Those are `regress.py`'s property gates, which the benchmark's own
+docstring and FINDINGS 21 say "cannot see a changed execution path that
+still satisfies the property"; the benchmark was not among them (entry 52),
+none of 47-50 mentions it, and on 3.12 it would have exited 1 whatever the
+traces did. So over exactly the window in which 49 rewrote
+`test_estimators.py` and 50 rewrote `remeasure.py`, the one instrument built
+to notice a changed execution path could not have said so with its exit
+code. A reader who went past the first line would still have found the trace
+lines printed under the interpreter line; no entry quotes such a run.
+
+### The fix
+
+- `diff()` reports trace differences and nothing else: NEW or MISSING cell,
+  `solved`/`sum_t`, six of the eight per-level fields (`t`, `carry`,
+  `minlen`, `buckets`, `chosen`, `M_bits`; `lvl` is the level's position and
+  the per-level `sum_t` the running total of `t`, and neither is compared,
+  as before), the level count. The interpreter is not a trace and no longer
+  appears in its output.
+- `python_known(old, version=None)`: true iff the version (default: the
+  running interpreter) is the one `golden.json` was recorded with or is in
+  its `python_verified` list; tolerates an absent `python` key and an absent
+  or null list.
+- `main()` decides on the traces first, then on the interpreter:
+
+      traces differ, any interpreter      BENCHMARK CHANGED: N trace           1
+                                          difference(s), up to 40 lines; if
+                                          the interpreter differs too, ONE
+                                          note line after them saying the
+                                          trace lines are the finding
+      identical, recording interpreter    BENCHMARK OK (wording unchanged)     0
+      identical, in python_verified       BENCHMARK OK ... (python X, in       0
+                                          python_verified; recorded on Y)
+      identical, interpreter unknown      BENCHMARK OK ... on python X         0
+                                          (recorded on Y; not yet in
+                                          python_verified -- run
+                                          --accept-python to record it)
+      no golden.json                      message on stderr, nothing written   2
+
+  `BENCHMARK OK` is never printed when a trace differs.
+- `--accept-python`, after the same trace comparison: appends the running
+  interpreter to `python_verified`, rewrites the file with the same
+  `json.dump(indent=1, sort_keys=True)` as `--record`, and changes nothing
+  else -- `python`, `seed` and `cells` are byte-identical before and after.
+  It refuses, writes nothing and exits 1 if any trace differs. If the
+  interpreter is already listed or is the recording one it prints the
+  `BENCHMARK OK` line the plain check would print, so its output says the
+  traces were compared, then "nothing written", and exits 0; it is mutually
+  exclusive with `--record`.
+- The docstring's original paragraphs are kept, since FINDINGS 21 paraphrases
+  them, with one parenthetical added to the first: "the gates in regress.py
+  check properties" stops being the whole truth once entry 52's
+  `golden-trace` gate runs this pin from inside the runner. With the
+  parenthetical in place, "every one of them passed" would count
+  `golden-trace` among the gates that passed while the claims were wrong, and
+  it did not exist then, so that clause now reads "every one of those
+  property gates passed". FINDINGS 21 carries the same parenthetical and the
+  same clause. A new paragraph states the verdict rule.
+- `architecture.md`'s benchmark paragraph, exact when written (104 lines,
+  `--record` the only flag), now states the exit semantics, `--accept-python`,
+  and the file's length as measured here, 166 lines.
+
+Why append rather than re-record on the new interpreter. `--record` on 3.13
+also goes green, and it discards that the baseline was recorded on 3.10,
+which cannot be re-established once no 3.10 is to hand. The list is strictly
+more information -- the traces, the interpreter that made them, and every
+interpreter since found to reproduce them -- which is how the rest of this
+record is kept. `python` stays the recording interpreter for the same reason.
+
+Built and verified in a container on CPython 3.13.18 against main at entry
+50. The session that found the defect on the pc reports the same identity
+on CPython 3.12.16; that is reported from there, not measured here.
+
+### Verification
+
+`bench/test_benchmark.py` (new) drives `main()` through `sys.argv` with
+`collect()` replaced by the recorded trace itself, perturbed where a case
+needs a difference, and `GOLDEN` pointed into a temporary directory, so the
+real `golden.json` is only read -- for the fixtures, and for the sha256 taken
+before and after -- and never written. Fourteen cases: same, other, verified,
+perturbed, both, accept, refuse, missing, known, diff, cap, record, flags,
+untouched.
+
+    $ time python3 bench/test_benchmark.py; echo exit=$?
+    ...
+    ok    untouched: bench/golden.json sha256 unchanged (f8a6eb1deccf0f36)
+
+    62 checks over 14 cases pass
+
+    real	0m0.124s
+    user	0m0.049s
+    sys	0m0.036s
+    exit=0
+
+The instrument first, since a self-test that also passes against the old
+code has tested nothing: the same file against `bench/benchmark.py` as
+committed at entry 50, in a scratch copy of the repository, ends
+
+    28 of 53 checks FAILED over 14 cases:
+      other: exit 0
+      ...
+      perturbed: one trace difference
+      both: the count is 1: the interpreter is not counted as a difference
+      ...
+      accept: rerun prints the OK line first: the traces were compared
+      ...
+      flags: both flags: argparse exit 2, file untouched
+    exit=1
+
+(53 rather than 62 because the `python_known` truth table is skipped when
+the function is absent.) The session that wrote the self-test reports that
+its first version raised instead of failing on two of those checks -- the
+ordering check through `str.index`, the `known` case through an attribute
+error -- and that both now fail as checks; the guards are in the file.
+
+The traces, and the benchmark itself, real `golden.json`, this interpreter,
+from the repository root. The first line of output is `golden.json`, the
+second a fresh `collect()`, the third their equality:
+
+    $ python3 -c "import hashlib, json, sys; sys.path.insert(0, 'bench')
+    import benchmark as b; h = lambda o: hashlib.sha256(json.dumps(o['cells'],
+    sort_keys=True, separators=(',', ':')).encode()).hexdigest()[:16]
+    g = json.load(open(b.GOLDEN)); n = b.collect()
+    print(h(g), g['python']); print(h(n), n['python']); print(h(g) == h(n))"
+    e1ee3944728a35be 3.10.12
+    e1ee3944728a35be 3.13.18
+    True
+
+    $ python3 bench/benchmark.py; echo exit=$?
+    BENCHMARK OK: 12 traces, 80 levels, byte-identical behaviour on python 3.13.18 (recorded on 3.10.12; not yet in python_verified -- run --accept-python to record it)
+    exit=0
+
+`--accept-python` on a scratch copy of the repository, twice (the copy's
+path is shortened to `...` below; nothing else is edited):
+
+    $ python3 bench/benchmark.py --accept-python; echo exit=$?
+    BENCHMARK OK: 12 traces, 80 levels, byte-identical behaviour on python 3.13.18 (recorded on 3.10.12)
+    recorded python 3.13.18 in python_verified of .../c_accept/bench/golden.json: ['3.13.18']
+    exit=0
+    $ python3 bench/benchmark.py; echo exit=$?
+    BENCHMARK OK: 12 traces, 80 levels, byte-identical behaviour (python 3.13.18, in python_verified; recorded on 3.10.12)
+    exit=0
+    $ python3 bench/benchmark.py --accept-python; echo exit=$?
+    BENCHMARK OK: 12 traces, 80 levels, byte-identical behaviour (python 3.13.18, in python_verified; recorded on 3.10.12)
+    python 3.13.18 already in python_verified of .../c_accept/bench/golden.json; nothing written
+    exit=0
+
+The copy's `golden.json` differs from the real one by exactly three added
+lines, `"python_verified": ["3.13.18"]` after the `python` line; `python`,
+`seed` and `cells` compare equal; its sha256 after the second run equals its
+sha256 after the first. The real `golden.json` is unchanged throughout,
+sha256 `f8a6eb1d...617e8`. `regress.py`: 13 of 13 pass in 13 s (entry 52
+has the run).
+
+### Found, not fixed
+
+- The benchmark traces through `analysis/trace.py`'s `run()`, not through
+  `src/sieve_modes.py`'s `trial()`, which README says everything else
+  imports. Entry 19 removed the tracer's private copy of `collimate` ("there
+  is one code path"); the level loop around it is still the tracer's own,
+  beside `trial()`'s -- `trial()` has an `if not out: break` that `run()`
+  lacks, for one. Identical traces across interpreters say nothing about
+  whether the two loops agree; that comparison has not been written down.
+- `python_verified` lists only interpreters on which someone has run
+  `--accept-python`. The real `golden.json` in this change lists none:
+  recording 3.12.16 (the pc) and 3.13.18 (this container) is a deliberate
+  run per machine, left for Mason. Until then the benchmark's OK line on
+  those machines ends "not yet in python_verified", which is the truth.
+
+Files: `bench/benchmark.py`, `bench/test_benchmark.py` (new), `README.md`
+(benchmark row, new self-test row), `FINDINGS.md` section 21 (limitation
+paragraph, and the parenthetical on the property gates), `architecture.md`
+(benchmark paragraph).
+
+## 52. The property runner never ran the behaviour pin, and its README row
+## was stale (2026-12-22)
+
+Two facts about `regress.py` that the record did not state.
+
+The benchmark sat outside the runner. `regress.py` had no gate for
+`bench/benchmark.py`; it is a separate script with its own exit code, and
+nothing ran it. So "twelve gates pass" in entries 48, 49 and 50 was true of
+twelve property gates and said nothing about the one behaviour pin -- which,
+by entry 51, would have exited 1 on their interpreter in any case. The two
+defects covered for each other: inside the runner the pin would have been
+red on every 3.12 run; outside it, nothing required it to be run, and none
+of entries 47-50 mentions it.
+
+The README row was wrong on its own terms. Written at 62db030 (2026-12-20
+02:54Z), it read "Ten property gates (determinism, bit accounting,
+feasibility, closed form, estimator recovery, grid refusal, coverage, bias,
+bracket agreement)":
+ten counted, nine named (`mechanism` missing), and not the names `--list`
+prints. The history behind it, from `git log -S`: `se-coverage` was in the
+first commit of `regress.py`, 6307922, and was renamed `percentile-coverage`
+eight minutes later at f8852f6 (both 2026-12-19, before the row was
+written); `kinked-coverage` became `kinked-bias` at 204699a the same day;
+entry 48 (efdef86, 2026-12-22) added `memory-model` and `memory-refusal`,
+making twelve, and the row stayed at ten. Entry 47's "regress.py's ten gates
+still pass" was the right count for its time, and 48-50's "twelve" likewise;
+README never moved.
+
+`architecture.md` says the same in its own words: "Property gates
+(`regress.py`, 227 lines) assert ten properties", ten counted and the ten
+names `--list` printed then, and "`bench/benchmark.py`, 104 lines" with
+`--record` as its only flag. Written at 4f99923 (2026-12-20 04:44Z, under
+two hours after 62db030), it was exact for that commit -- `git show
+4f99923:regress.py | wc -l` is 227 and the benchmark 104 -- and it, too,
+never moved: at entry 50 `regress.py` was 330 lines with twelve gates.
+
+### What changed
+
+A thirteenth gate, `golden-trace`, directly after `bracket-agreement`. It
+imports `bench/benchmark.py`, loads `golden.json`, calls `collect()` and
+`diff()`, and reports trace differences and nothing else:
+
+    FAIL  golden-trace  <s>  N trace difference(s), first: <cell> level <l>: <field> a -> b
+
+If `benchmark.py` lacks `python_known` -- the pre-51 file -- the gate does
+not run the comparison; it FAILS with "bench/benchmark.py predates CHANGELOG
+51 (no python_known): the gate would fail on the interpreter line, not on a
+trace". A gate that could fail for the reason entry 51 exists to stop would
+be entry 51 over again, one directory up.
+
+The gate loads `bench/benchmark.py` by path
+(`importlib.util.spec_from_file_location`), so the file it ran is the one
+beside `regress.py` whatever `sys.modules` holds. That file does `from trace
+import run`, meaning `analysis/trace.py`, which shadows the stdlib `trace`
+module by `sys.path` order alone. Were the stdlib module already imported in
+the runner's process -- no gate does so today -- the import would raise, and
+the gate would FAIL on an ImportError rather than on a trace. It checks
+`sys.modules` first and says so instead; both FAIL lines are under
+Verification.
+
+The gate carries no interpreter note on PASS. A PASS line has nowhere to put
+a caveat, and a caveat printed on every run is not read; the note stays in
+`bench/benchmark.py`'s own OK line, which says whether the running
+interpreter is in `python_verified`. So running `python3 bench/benchmark.py`
+directly is still worth doing on a new machine, until `--accept-python` has
+been run on it once; after that the gate and the benchmark say the same
+thing.
+
+README's `regress.py` row now reads thirteen gates -- twelve property gates
+and `golden-trace`, which runs the behaviour pin -- and lists the names
+`regress.py --list` prints; the `bench/benchmark.py` row states the exit
+semantics from entry 51; a row for `bench/test_benchmark.py` follows it.
+`architecture.md`'s gates paragraph reads twelve properties, names the
+thirteenth gate as the benchmark's trace comparison, and gives the file's
+length as measured here, 370 lines; its benchmark paragraph is under entry
+51. A count of "thirteen property gates" would file `golden-trace` under the
+heading both entries distinguish it from, so neither document says that.
+
+The same document's simulation paragraph gave `src/sieve_modes.py` as 242
+lines, exact at 4f99923 (`git show 4f99923:src/sieve_modes.py | wc -l` is
+242) and stale since; it now reads 320, as measured here, and the four names
+it says the file exports (`collimate`, `collimate_fast`, `level_t`, `trial`)
+are still its four top-level `def`s. With that, every length
+`architecture.md` states was re-measured for entries 51 and 52:
+`bench/benchmark.py` 166, `regress.py` 370, `src/sieve_modes.py` 320,
+`analysis/disttest.py` 152, each equal to `wc -l` here.
+
+### Verification
+
+    $ python3 regress.py --list | wc -l
+    13
+
+with `golden-trace` the last line, after `bracket-agreement`, locking
+"CHANGELOG 51: the 12 golden traces (80 levels) in bench/golden.json
+reproduce byte-identically; an interpreter change alone is not a
+difference". The full run, CPython 3.13.18, nothing else running:
+
+    $ python3 regress.py; echo exit=$?
+       PASS  determinism            0.0s
+       PASS  bit-accounting         0.9s
+       PASS  mechanism              0.9s
+       PASS  feasibility            1.2s
+       PASS  closed-form            5.5s
+       PASS  estimator-recovery     0.0s
+       PASS  memory-model           0.0s
+       PASS  memory-refusal         0.0s
+       PASS  grid-refusal           0.0s
+       PASS  percentile-coverage    3.6s
+       PASS  kinked-bias            0.5s
+       PASS  bracket-agreement      0.1s
+       PASS  golden-trace           0.1s
+
+      0 failed, 0 known-broken, 0 unexpectedly passing   (13s)
+    exit=0
+
+The gate fails for a trace, measured on a copy of the repository (never the
+real `golden.json`) with one field of one pinned level changed,
+`n24_b22_L9_deferred/mask` level 5 `minlen` 13 -> 14, the only line by which
+the copy's `golden.json` differs from the real one (`diff` shows `827c827`);
+an audit hook on the copy's run, on the `exec` and `open` events, lists
+exactly one `benchmark.py` executed and one `golden.json` opened, both under
+the copy's path:
+
+       FAIL  golden-trace           0.2s  1 trace difference(s), first: n24_b22_L9_deferred/mask level 5: minlen 14 -> 13
+
+      1 failed, 0 known-broken, 0 unexpectedly passing   (12s)
+    exit=1
+
+(`diff()` prints recorded -> fresh, so the perturbed value comes first.) The
+copy's `bench/benchmark.py` on the same file: `BENCHMARK CHANGED: 1 trace
+difference(s)`, the same line, then the one interpreter note, exit 1. The
+gate refuses the pre-51 `benchmark.py`, measured on a copy with that file
+restored from entry 50's commit and everything else as here:
+
+       FAIL  golden-trace           0.0s  bench/benchmark.py predates CHANGELOG 51 (no python_known): the gate would fail on the interpreter line, not on a trace
+
+      1 failed, 0 known-broken, 0 unexpectedly passing   (11s)
+    exit=1
+
+The stdlib `trace` hazard, forced by importing that module before the runner
+starts, from the repository root; the PASS lines are elided and the
+repository's own path is shortened to `...`:
+
+    $ python3 -c "import trace, runpy
+    runpy.run_path('regress.py', run_name='__main__')"
+    ...
+       FAIL  golden-trace           0.0s  stdlib trace already imported (/usr/local/lib/python3.13/trace.py); bench/benchmark.py's `from trace import run` needs .../analysis/trace.py
+
+      1 failed, 0 known-broken, 0 unexpectedly passing   (12s)
+    exit=1
+
+The same command against a copy whose `regress.py` gate imports `benchmark`
+by module name, with no check, is the failure that line exists to name:
+
+       FAIL  golden-trace           0.0s  ImportError: cannot import name 'run' from 'trace' (/usr/local/lib/python3.13/trace.py)
+
+      1 failed, 0 known-broken, 0 unexpectedly passing   (11s)
+    exit=1
+
+The real `golden.json`'s sha256 is
+`f8a6eb1deccf0f36972322ca61f9e340ea017143f7189d1fddf5f95f83a617e8` before
+and after every run above.
+
+### Found, not fixed
+
+- `main()`'s slow set still reads `{"closed-form", "se-coverage"}`.
+  `se-coverage` has not existed since f8852f6 (2026-12-19), so `--quick`
+  skips one gate rather than two and runs the coverage gate it was written
+  to skip. Measured, three `--quick` runs after the full run above: each
+  prints `SKIP  closed-form` and skips nothing else; `percentile-coverage`
+  runs in them at 6.7 s, 3.5 s and 4.6 s (3.6 s in the full run), the whole
+  at 13 s, 7 s and 9 s against the full run's 13 s. Correcting the name
+  changes what `--quick` does, so it is recorded here rather than folded in.
+
+Files: `regress.py`, `README.md`, `architecture.md` (gates paragraph, and
+the `src/sieve_modes.py` length in the simulation paragraph).

@@ -295,6 +295,46 @@ def g_bracket():
     return None if len(bad) <= 2 else (f"{len(bad)}/40 pairs disagree beyond "
                                        f"their intervals, e.g. {bad[:3]}")
 
+@gate("golden-trace",
+      "CHANGELOG 51: the 12 golden traces (80 levels) in bench/golden.json "
+      "reproduce byte-identically; an interpreter change alone is not a "
+      "difference")
+def g_golden_trace():
+    """The project's one BEHAVIOUR pin, run from inside the property runner.
+
+    CHANGELOG 51: before this gate the benchmark sat outside regress.py, and
+    its diff() counted the recorded interpreter version as a difference, so
+    "twelve gates pass" never included the pin and the pin itself asserted
+    nothing on any interpreter but the one that recorded golden.json. The
+    gate reports trace differences and nothing else: a PASS line has nowhere
+    to carry a caveat, so an interpreter note does not belong in it.
+
+    bench/benchmark.py is loaded by path, not by module name, so the file this
+    gate ran is the one beside regress.py whatever sys.modules holds. That file
+    does `from trace import run`, meaning analysis/trace.py, which shadows the
+    stdlib `trace` module by sys.path order alone; if the stdlib module is
+    already imported in this process the import would raise, and the gate
+    would FAIL on an ImportError rather than on a trace. It checks first and
+    says so instead.
+    """
+    import importlib.util, json as _json
+    want = os.path.realpath(os.path.join(HERE, "analysis", "trace.py"))
+    t = sys.modules.get("trace")
+    if t is not None and os.path.realpath(getattr(t, "__file__", "") or "") != want:
+        return (f"stdlib trace already imported ({getattr(t, '__file__', '?')}); "
+                f"bench/benchmark.py's `from trace import run` needs {want}")
+    spec = importlib.util.spec_from_file_location(
+        "benchmark", os.path.join(HERE, "bench", "benchmark.py"))
+    bm = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(bm)
+    if not hasattr(bm, "python_known"):
+        return ("bench/benchmark.py predates CHANGELOG 51 (no python_known): "
+                "the gate would fail on the interpreter line, not on a trace")
+    old = _json.load(open(bm.GOLDEN))
+    d = bm.diff(old, bm.collect())
+    if not d: return None
+    return f"{len(d)} trace difference(s), first: {d[0].strip()}"
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--quick", action="store_true")

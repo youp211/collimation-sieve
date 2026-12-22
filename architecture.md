@@ -28,7 +28,7 @@ that aren't there. Nothing skips a layer.
 
 ## Simulation: one definition of a trial
 
-`src/sieve_modes.py` is 242 lines and exports four things: `collimate`,
+`src/sieve_modes.py` is 320 lines and exports four things: `collimate`,
 `collimate_fast`, `level_t` and `trial`. **Everything else in the project imports
 `trial` from here.** That is the single most load-bearing decision in the
 codebase, and it is load-bearing because of what happened when it was violated.
@@ -78,22 +78,27 @@ inheritance.
 
 Three mechanisms, each catching a different class of error.
 
-**The golden benchmark** (`bench/benchmark.py`, 104 lines) replays twelve traces
+**The golden benchmark** (`bench/benchmark.py`, 166 lines) replays twelve traces
 across eighty levels and asserts byte-identical behaviour. Six configurations
 spanning both carry rules and arities 2, 3 and 4. It catches any change that
-touches the RNG stream, which is most changes. `--record` re-baselines
-deliberately.
+touches the RNG stream, which is most changes. Exit 1 means a trace differs,
+and nothing else; identical traces on an interpreter other than the recording
+one exit 0 and say so, and `--accept-python` records that interpreter in
+`golden.json` (CHANGELOG 51). `--record` re-baselines deliberately.
 
 Its limit is precise and matters: it can only certify changes that leave the RNG
 stream alone. Three exact optimisations passed it unchanged (1.35–1.56× faster,
 traces byte-identical). `mask_fast` reorders RNG consumption, so the benchmark is
 silent on it by construction, which is why the next mechanism exists.
 
-**Property gates** (`regress.py`, 227 lines) assert ten properties rather than
-behaviour: determinism, bit-accounting, mechanism, feasibility, closed-form,
-estimator-recovery, grid-refusal, percentile-coverage, kinked-bias,
-bracket-agreement. They survive intentional changes that the benchmark would
-flag, so the two are complementary rather than redundant.
+**Property gates** (`regress.py`, 370 lines) assert twelve properties rather
+than behaviour: determinism, bit-accounting, mechanism, feasibility,
+closed-form, estimator-recovery, memory-model, memory-refusal, grid-refusal,
+percentile-coverage, kinked-bias, bracket-agreement. They survive intentional
+changes that the benchmark would flag, so the two are complementary rather
+than redundant. Since CHANGELOG 52 the runner also carries a thirteenth gate,
+`golden-trace`, which runs the benchmark's trace comparison, so one
+`regress.py` run exercises both mechanisms.
 
 **Distributional equivalence with a canary** (`analysis/disttest.py`, 152 lines)
 handles what the benchmark cannot. Three arms per cell: the claim, a control

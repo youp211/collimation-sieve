@@ -14,8 +14,9 @@ cryptography. It is a learning artifact plus a reusable measurement harness.
 | `src/sieve_modes.py` | **The production simulator.** Both collimation rules (`mask`, `interval`), the bitwise-decomposed `mask_fast`, arity, and both carry policies. Everything else imports `trial()` from here. |
 | `src/csieve2.py` | The earlier minimal simulator, kept as the record of what v2 measured. Superseded by `sieve_modes.py`. |
 | `src/sweep3.py` | Parameter sweep. Multiprocess, resumable, atomic levels. |
-| `bench/benchmark.py` | Golden-trace benchmark: 12 traces, 80 levels, byte-identical behaviour. Catches any change that touches the RNG stream. `--record` re-baselines. |
-| `regress.py` | Ten property gates (determinism, bit accounting, feasibility, closed form, estimator recovery, grid refusal, coverage, bias, bracket agreement). |
+| `bench/benchmark.py` | Golden-trace benchmark: 12 traces, 80 levels, byte-identical behaviour. Catches any change that touches the RNG stream. Exit 1 means a trace difference and nothing else; an interpreter change with identical traces exits 0 and says so. `--accept-python` records the interpreter in `golden.json`; `--record` re-baselines. |
+| `bench/test_benchmark.py` | Self-test of the benchmark harness against golden files in a temp directory: identical, interpreter-only, perturbed, perturbed plus interpreter, and `--accept-python` both ways. |
+| `regress.py` | Thirteen gates, the names `regress.py --list` prints: twelve property gates (determinism, bit-accounting, mechanism, feasibility, closed-form, estimator-recovery, memory-model, memory-refusal, grid-refusal, percentile-coverage, kinked-bias, bracket-agreement) and `golden-trace`, which runs the behaviour pin in `bench/benchmark.py`. |
 | `analysis/sensitivity.py` | Re-measures a named cell at a stated seed count, recording the seed count and seed base with every row. |
 | `analysis/disttest.py` | Distributional equivalence for modes the benchmark cannot certify. Carries a control arm and a canary arm that must fire. |
 | `analysis/trace.py` | Level-by-level tracer, both rules, one seed. |
