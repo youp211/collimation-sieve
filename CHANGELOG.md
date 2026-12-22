@@ -691,3 +691,165 @@ The shallow cells cost 21 seconds on four cores. The deep cells they correct
 cost 528 seconds on 27. Nothing prevented running them first except that the
 question was framed as "does the shape hold deeper" rather than "where does it
 start."
+
+## 42. The loss metric hardcoded arity 2 (2026-12-21)
+
+`remote/dst_cells.py` measured per-level loss as
+`2 * (log2(ideal_m) - log2(observed_m))`. The factor is the arity, not 2.
+`level_t` takes `want = log2(m**arity / budget) = arity*log2(m) - log2(budget)`,
+so a shortfall of `delta` in `log2(m)` costs `arity * delta` bits.
+
+Identical at arity 2, so **every profile measured before this stands** -- all of
+them were arity 2. The one affected measurement is the arity-3 cell run on
+2026-12-21, which under-reported by 3/2: lambda 0.5039 should be 0.7559 and
+total loss 2.52 should be 3.78.
+
+The correction strengthens rather than weakens the arity finding. Net gain per
+level goes 5.815 at arity 2 to 11.244 at arity 3, still close to double, and the
+corrected lambda ratio is 4.092 where `(r-1)^2` predicts 4.000.
+
+What that curve implies, if it holds: `net = (r-1)*log2(b) - lambda_2*(r-1)^2`
+is quadratic in `(r-1)` with an interior maximum at `r-1 = log2(b)/(2*lambda_2)`,
+which is r = 17, 29 and 74 at budgets 64, 256 and 1024. Lambda therefore does not
+limit arity anywhere reachable; the `b^r` enumeration in `collimate` does, at
+1.1e12 elements per merge for arity 4 at budget 1024.
+
+It rests on two points and one free parameter with no residual, which is the
+failure mode of CHANGELOG 26 and 33. Arity 4 at budget 64 is 16.8M elements per
+merge and gives the third point; queued as proof.sh stage `arity4`.
+
+The defect is narrow and the habit is not: a constant was written where the
+equation has a parameter, in an instrument whose whole purpose is measuring that
+equation. It went unnoticed because every run until now used the value that makes
+the constant correct.
+
+## 43. RETRACTED. The loss profile does not understate; the comparison was
+## mistyped (2026-12-21, retracted same day)
+
+**This entry was wrong.** `capacity - sum_t` is not the bits lost to loss: it
+equals `loss + carry`, exactly, residual 0.000 over four cells at two reserve
+sizes. The identity follows from `deficit = loss + carry - spare` plus
+`spare = capacity - n`, and from `t` being clamped once `M` reaches 1, so a
+solving run has `sum_t = n` exactly.
+
+The 1.57 to 1.83x "understatement" was the mean carry: 1.716, 3.602, 1.240 and
+1.509 at the four cells, which reproduces every ratio. The profile instrument is
+correct. The defect was comparing it against a quantity of a different type --
+the same error this entry accused the instrument of making.
+
+What it cost: FINDINGS 39, 41 and RESULTS result 6 were all amended to say the
+rule's margins are thinner than stated. They are not. Those amendments are
+withdrawn below.
+
+The original entry follows, kept because the reasoning in it is the error worth
+reading.
+
+### Original entry, incorrect
+
+`remote/dst_cells.py --loss` measures per-level loss as
+`arity * (log2(ideal_m) - log2(observed_m))`: the shortfall in SURVIVORS. The
+depth rule compares `capacity(L) - n` against that figure. They are not the same
+quantity.
+
+`t = floor(want + carry)` discards a fraction at every level. The carry banks it
+and spends it when it reaches a whole unit, but it does not recover all of it, and
+what is never recovered is bits not cleared -- invisible to a metric that looks
+only at survivor counts.
+
+Measured, deferred carry, budget 64:
+
+| cell | capacity | mean sum_t | bits lost | profile | ratio |
+| --- | --- | --- | --- | --- | --- |
+| n=40 L=10 | 44 | 39.45 | 4.55 | 2.77 | 1.64 |
+| n=48 L=12 | 56 | 48.00 | 8.00 | 4.37 | 1.83 |
+| n=64 L=15 | 74 | 63.95 | 10.05 | 6.41 | 1.57 |
+
+One-sided in all three, by 1.57 to 1.83.
+
+It surfaced at n=136 L=17 budget 1024, where capacity is 136 and the best sum_t
+over 60 seeds is 130. The best of 60 lost 6 bits where the profile's mean is
+2.59; the best should lose LESS than the mean, not more than twice it. Over 14
+productive levels, a floor discarding half a bit each and a carry recovering half
+of that accounts for the gap.
+
+Consequence. Every L_min the capacity rule gets right, it gets right with a loss
+term low by about 1.7x. The nine-of-nine at budget 64 and the eight-of-nine
+elsewhere are therefore partly compensation: the rule's threshold is crossed at
+the right L while the quantity crossing it is wrong. FINDINGS 41's L=17 verdict
+is unaffected (zero spare fails on any positive loss) and so is L=18 (spare 10
+exceeds a corrected 4.4), but every margin stated in FINDINGS 39 and RESULTS
+result 6 is thinner than written.
+
+The fix is not a multiplier. `deficit = loss + carry - spare` is exact with
+residual 0.000 (FINDINGS 26), so the identity already accounts for the carry --
+the profile instrument does not, and the rule consumes the profile. Either the
+instrument should measure `capacity - sum_t` directly, or the rule should take
+its loss from the identity. Not yet done.
+
+## 44. --sweep silently ignored the mode flags (2026-12-21)
+
+`main()` dispatched `--sweep` to `_run_cells` unconditionally, before the
+`--loss` and `--deficit` checks. A swept `--loss` or `--deficit` run therefore
+measured solve rates instead, with no error and no sign in the output beyond the
+wrong columns.
+
+Fixed: the sweep now dispatches to the runner the flags ask for.
+
+Third time a flag combination has silently measured the wrong thing in this file
+-- after the resume key omitting the carry policy, and the arity hardcoded in the
+loss metric. The pattern is a dispatch or key that was written when the file had
+one mode and not revisited when it gained others.
+
+## 45. A policy was written before its branch condition was checked (2026-12-21)
+
+`carry_mode="absorb"` was added to target loss-carry coupling directly, deferring
+only when no loss had just been taken: `m >= budget` as the no-loss test, since
+`m = min(len(v))` and the steady-state ideal is the budget.
+
+It is byte-identical to greedy on every measured column -- rate, correlation,
+Fano and mean loss, to three decimals, under both collimation rules. `m` reaches
+the budget only before the cap first binds, and at those levels `want` is zero or
+the product is under the budget, so the deferral clause cannot fire regardless.
+From the binding level onward the branch is greedy by construction.
+
+Two lines of arithmetic on the branch condition would have shown this before any
+seeds were spent. It is the same shape as CHANGELOG 26 -- a hypothesis whose
+discriminating quantity was identically inert -- and the same shape as the
+gradient in CHANGELOG 38, where a policy was built on the expectation that a
+better estimate must help.
+
+The mode is kept, documented as reducing to greedy, because the fact that greedy
+already maximises absorption in this family is the result (FINDINGS 42).
+
+## 46. The phase diagnosis was right about the symptom and wrong about the cure (2026-12-21)
+
+The parity-gated composition (FINDINGS 44) landed the totals at RMS 0.268 bits
+while its per-level profile sat at 0.979, with its heavy levels on even indices
+against the measured odd ones. The diagnosis was an off-by-one: `_loss_one`
+records `m = min(len(v) for v in pool)` as the *input* to each level, so a
+shortfall created at level j is logged at j+1, while the composition charges it
+at j.
+
+That reading was stated with more confidence than it earned, and the repair
+failed. Flipping the gate's start bit and relabelling each level's loss to j+1
+left per-level RMS at 0.981 and the heavy levels still on 4, 6, 8, 10, 12, 14
+against the measured 3, 5, 7, 9, 11, 13, 15. Refitting `DUTY` under the shifted
+phase moved it from 0.1267 to 0.2112 and blurred the contrast rather than
+aligning it.
+
+The gate's beat is not a free phase. It is locked to which levels have a product
+above the budget, and that sequence follows from the dynamics. A one-line change
+could not move it, and the off-by-one -- which is real in the instrument -- is
+not what misaligns the profile. A pure index shift also cannot explain a 1.7x
+total, which was visible before the attempt.
+
+This is the fourth mechanism prediction in this line of work to be stated ahead
+of the measurement and refuted by it (CHANGELOG 33, 38, 45). The pattern is
+specific: a shape is read off one summary, a cause is named for it, and the fix
+is written before the cause is tested against a second summary. Here the second
+summary -- the per-level profile -- was already in hand and would have shown that
+no shift aligns an alternation whose period matches but whose peaks do not.
+
+The gate is kept, documented in `predict.py` as an envelope fit and not a
+mechanism, because what it does -- extrapolate total loss across budgets on one
+parameter where lambda needs two and still fails -- is the result.

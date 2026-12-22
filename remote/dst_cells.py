@@ -114,7 +114,11 @@ def _loss_one(a):
         m = min(len(v) for v in pool)
         mi = ms[lv] if lv < len(ms) else b
         if mi > 1 and m > 1 and mi ** arity > b:
-            prof.append((lv, 2 * (math.log2(mi) - math.log2(m))))
+            # r*delta, not 2*delta: level_t takes want = log2(m**r / b)
+            # = r*log2(m) - log2(b), so a shortfall of delta in log2(m)
+            # costs arity*delta bits. Identical at arity 2, so every
+            # prior profile stands.
+            prof.append((lv, arity * (math.log2(mi) - math.log2(m))))
         t, carry = level_t(pool, M, b, carry, carry_mode, arity)
         out, nM = [], M
         for i in range(0, len(pool) - arity + 1, arity):
@@ -131,6 +135,32 @@ def job(a):
     n, b, L, arity, mode, carry, s = a
     r = trial((mode, carry, arity, n, b, L, s))
     return r["solved"], r["sum_t"]
+
+
+def _deficit_one(a):
+    n, b, L, arity, mode, carry, seed = a
+    r = trial((mode, carry, arity, n, b, L, seed))
+    return n - r["sum_t"]
+
+
+def deficit_stats(n, b, L, arity, mode, carry, seeds, base, procs, theta=0,
+                  lam=0.0):
+    """Mean, variance and Fano of the deficit, plus the rate.
+
+    FINDINGS 29's gate is a statement about the deficit DISTRIBUTION, so the
+    rate alone cannot test it: inferring the mean from the rate via -ln(rate)
+    assumes the Poisson relation the gate is being checked for. This records
+    the distribution itself.
+    """
+    with Pool(procs, initializer=_worker_init, initargs=(theta, lam)) as p:
+        ds = p.map(_deficit_one,
+                   [(n, b, L, arity, mode, carry, base + s)
+                    for s in range(seeds)], chunksize=32)
+    k = len(ds)
+    mean = sum(ds) / k
+    var = sum((d - mean) ** 2 for d in ds) / k
+    zero = sum(1 for d in ds if d == 0)
+    return mean, var, (var / mean if mean > 0 else float("nan")), zero / k, ds
 
 
 def _clabel(a):
@@ -199,6 +229,12 @@ def main():
                          "this instead of a shell loop: quoting a loop over "
                          "two fields per policy is how the first attempt lost "
                          "every --theta argument.")
+    ap.add_argument("--deficit", action="store_true",
+                    help="measure the deficit distribution (mean, variance, "
+                         "Fano, P(deficit=0)) instead of the solve rate. "
+                         "Required to test FINDINGS 29's dispersion gate under "
+                         "any policy: the rate alone cannot, since -ln(rate) "
+                         "assumes the Poisson relation being checked.")
     ap.add_argument("--loss", action="store_true",
                     help="measure the per-level loss profile instead of "
                          "solve rates; settles whether lambda saturates")
@@ -231,10 +267,20 @@ def main():
             sm.ADAPTIVE_THETA = th
             sm.ADAPTIVE_LAMBDA = lm
             print(f"\n===== carry={_clabel(a)} =====", flush=True)
-            rc = _run_cells(a, procs, cells) or rc
+            # dispatch to the mode the flags ask for, not always solve-rate:
+            # --sweep used to reach _run_cells unconditionally, so a swept
+            # --deficit or --loss run silently measured something else.
+            if a.deficit:
+                rc = _run_deficit(a, procs, cells) or rc
+            elif a.loss:
+                rc = _run_loss(a, procs, cells) or rc
+            else:
+                rc = _run_cells(a, procs, cells) or rc
             if STOP:
                 break
         return rc
+    if a.deficit:
+        return _run_deficit(a, procs, cells)
     if a.loss:
         return _run_loss(a, procs, cells)
     return _run_cells(a, procs, cells)
@@ -287,6 +333,34 @@ def _run_cells(a, procs, cells):
               f"best sum_t {best}/{n}\n", flush=True)
         if STOP:
             print("  stopping after interrupt.", flush=True)
+            break
+    print("done.")
+    return 0
+
+
+def _run_deficit(a, procs, cells):
+    print(f"host={os.uname().nodename} procs={procs} python="
+          f"{sys.version.split()[0]}")
+    print(f"DEFICIT  budget={a.budget} arity={a.arity} carry={_clabel(a)} "
+          f"seeds={a.seeds} base={a.base}\n")
+    print(f"  {'cell':<14}{'mean':>8}{'var':>8}{'Fano':>8}{'rate':>8}"
+          f"{'exp(-mean)':>12}{'verdict':>14}")
+    for (n, L) in cells:
+        mean, var, fano, rate, ds = deficit_stats(
+            n, a.budget, L, a.arity, a.mode, a.carry, a.seeds, a.base, procs,
+            a.theta, a.lam)
+        emu = math.exp(-mean)
+        if fano != fano:
+            verdict = "no deficit"
+        elif fano > 1.15:
+            verdict = "OVER-disp"
+        elif fano >= 0.75:
+            verdict = "Poisson ok"
+        else:
+            verdict = "under-disp"
+        print(f"  n={n} L={L:<9}{mean:>8.3f}{var:>8.3f}{fano:>8.3f}"
+              f"{rate:>8.3f}{emu:>12.3f}{verdict:>14}", flush=True)
+        if STOP:
             break
     print("done.")
     return 0

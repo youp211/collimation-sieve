@@ -107,6 +107,51 @@ The discipline follows from the taxonomy:
 Turning knobs is the work. Knowing which kind you are turning is what keeps the
 answers honest, and that part is the same whatever is being measured.
 
+## Tips for working in this repo
+
+Practical, in the order they come up.
+
+**Scale the check down before running it at size.** A question answered at
+reserve 16 with 30 seeds in three minutes is usually the same question as one
+answered at reserve 1024 in eleven hours. Cost per merge grows as the product,
+so moving the reserve down cuts it geometrically while moving seeds down only
+cuts it linearly -- and loss converges slowly in seeds anyway, five sitting
+within 15% of 150. Screen by moving the reserve, keep the seeds low, and spend
+the long runs only where the answer has to be defensible.
+
+**Check the arithmetic you already derived before queueing anything.** Two runs
+in this project, eleven hours and one OOM, were spent on cells that formulas
+already in this repository said were impossible. Both checks are four lines.
+`capacity(L) - n > 0` and the peak-memory formula are the two to run first.
+
+**Batch smaller than you think.** `--batch` controls when output appears and
+when the CSV is written, not just how work is chunked. A 60-seed run with
+`--batch 200` prints nothing and writes nothing until every seed finishes, so a
+kill leaves no evidence. Use a batch of a tenth of the seed count.
+
+**600 seeds before calling a cell unsolvable.** A rate of 0.012 shows zero
+solves 9% of the time at 200 seeds and 30% at 100. 200 seeds distinguishes a
+rate near 0.5 from one near zero and nothing finer.
+
+**Name the mode in the filename.** Every stage in `proof.sh` writes its own CSV,
+log and `.params` with the host, process count, python version and the SHA of
+both the runner and the simulator. A default output path cost one completed run.
+
+**A constant is valid only inside the module it was measured in.** Most defects
+here are one value crossing one boundary: a loss rate measured under deferred
+applied to greedy, a prefix measured at one reserve applied at another, an arity
+hardcoded where the equation has a parameter. Before reusing a number, ask which
+module produced it.
+
+**Prefer a two-sided test.** A run that can only confirm what you built teaches
+less than one where either outcome is informative. The predictor question was
+settled by the cell where two estimators disagreed, not by the cell where both
+agreed.
+
+**Match the type, not just the name.** `capacity - sum_t` and the loss profile
+are both "loss" in English and different quantities in fact -- the first is
+`loss + carry`. One retracted defect came from comparing them.
+
 ## Four methodological lessons
 
 The newest first, because it has now cost two runs: **check the arithmetic you

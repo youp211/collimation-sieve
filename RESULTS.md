@@ -80,7 +80,9 @@ gives the loss. The rule is
     L_min = smallest L with capacity(L) - n > total_loss(L)
 
 Exact at all nine measured n from 16 to 80 at budget 64, and correct on 8 of 9
-measured cells at budgets 16, 32, 128 and 1024. It carries **no** fitted
+measured cells at budgets 16, 32, 128 and 1024. Confirmed against the superseded
+form at n=136, budget 1024: the two disagree there, and the cell gives 0 solves
+in 60 seeds (FINDINGS 41). It carries **no** fitted
 structural constants: the `prefix`, `carry`, `+2` level offset and ~4-bit margin
 threshold of the earlier form were a budget-64 encoding of this same arithmetic,
 which is why two of them had no derivation and one had two refuted explanations

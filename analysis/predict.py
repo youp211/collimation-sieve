@@ -1,6 +1,11 @@
 #!/usr/bin/env python3
 """Predict L_min from the measured loss mechanism. FINDINGS 32, 34, 35.
 
+Three estimators: A (root form, REFUTED outside budget 64), B (capacity
+arithmetic, FINDINGS 39/41) and D (capacity floor less parity-gated quantile
+loss, FINDINGS 44). B and D agree on every measured cell and on the terminal
+cell; D additionally extrapolates loss across budgets.
+
 Every constant here is MEASURED, not fitted to L_min, and each records where it
 came from. Re-measure any of them with `remote/dst_cells.py --loss` and update
 the table; nothing else needs to change.
@@ -11,6 +16,12 @@ the table; nothing else needs to change.
   python3 predict.py --budget 64
   python3 predict.py --budget 64 --ns 96,128,257 --verbose
   python3 predict.py --selftest
+
+REFUTED OUTSIDE ITS RANGE (FINDINGS 41). At n=136, budget 1024, this form
+returns L_min = 17 and the cell gives 0 solves in 60 seeds. The capacity form
+below returns 18. The four constants are redundant inside the calibration range
+and wrong outside it; what stands is the nine-cell selftest as a regression
+guard, not the form as a predictor.
 
 The flip branch is unreachable above n ~ 113, where the per-level step falls
 below the threshold, so there L_min = root + 3 with no free parameter
@@ -104,18 +115,125 @@ def predict(n, budget=64):
     return p + LEVEL_OFFSET + flip, p, margin, flip
 
 
+# ---------------------------------------------------------------- estimator D
+# Parity-gated quantile loss (FINDINGS 44). The per-level law of FINDINGS 43 is
+# parameter-free and accurate per level (RMS 0.0717 bits), but summed over a
+# schedule it over-predicts by about 1.7x with the error growing in depth: the
+# real schedule's survivor count returns to the budget on alternate levels and a
+# straight composition never lets it recover. DUTY gates the off-beat.
+#
+# One fitted parameter against lambda's two, and it extrapolates across budgets,
+# which lambda does not: held-out RMS 0.332 against 1.341 at budgets 256/1024.
+#
+# NOT a mechanism. The gate's beat is one level out of phase with the measured
+# profile and correcting the phase does not align it (CHANGELOG 46), so per-level
+# RMS stays near 0.98 bits while the totals land. Totals are phase-invariant,
+# which is exactly why they agree. Use this for totals and for extrapolating
+# across budgets; use FINDINGS 43 per level and the measured profile for shape.
+
+DUTY = 0.1267          # off-beat fraction, fitted on six cells at budget 64
+_OCC = {}
+
+
+def _occupancy(prod, t):
+    """Size-biased binomial occupancy of the chosen bucket: (values, cdf)."""
+    key = (prod, t)
+    if key in _OCC:
+        return _OCC[key]
+    pr = 1.0 / 2 ** t
+    ex = prod * pr
+    if ex < 2 or pr >= 1:
+        _OCC[key] = None
+        return None
+    lo = max(1, int(ex - 12 * math.sqrt(ex)))
+    hi = min(int(prod), int(ex + 12 * math.sqrt(ex)) + 2)
+    if hi <= lo:
+        _OCC[key] = None
+        return None
+    ks = list(range(lo, hi))
+    lg = math.lgamma
+    pm = [math.exp(lg(prod + 1) - lg(k + 1) - lg(prod - k + 1)
+                   + k * math.log(pr) + (prod - k) * math.log(1 - pr))
+          for k in ks]
+    s = [k * x / ex for k, x in zip(ks, pm)]
+    z = sum(s)
+    if z <= 0:
+        _OCC[key] = None
+        return None
+    c, cdf = 0.0, []
+    for x in s:
+        c += x / z
+        cdf.append(c)
+    _OCC[key] = (ks, cdf)
+    return _OCC[key]
+
+
+def _quantile(prod, t, pr):
+    r = _occupancy(prod, t)
+    if r is None:
+        return None
+    ks, cdf = r
+    for k, c in zip(ks, cdf):
+        if c >= pr:
+            return k
+    return ks[-1]
+
+
+def gated_loss(budget, L, duty=DUTY):
+    """Total loss in bits over an L-level schedule, parity-gated."""
+    m, carry, tot = 2, 0.0, 0.0
+    lossy = True
+    for lv in range(L):
+        npool = 2 ** (L - lv)
+        prod = m * m
+        if prod <= budget:
+            m = prod
+            continue
+        want = math.log2(prod / budget) + carry
+        t = int(math.floor(want))
+        carry = want - t
+        pr = min(0.5, 1.0 / (npool + 1)) if npool >= 2 else 0.5
+        mn = _quantile(prod, t, pr)
+        if mn is None:
+            m = min(prod >> t, budget)
+            continue
+        ach = min(max(1, mn), budget)
+        raw = 2 * math.log2(budget / ach) if ach < budget else 0.0
+        if lossy:
+            tot += raw
+            m = ach
+        else:
+            tot += duty * raw
+            m = budget          # recovers to the reserve on the off-beat
+        lossy = not lossy
+    return tot
+
+
+def predict_gated(n, budget=64, max_L=200):
+    """L_min from the capacity floor less the gated loss."""
+    for L in range(2, max_L):
+        cap = capacity(budget, L)
+        loss = gated_loss(budget, L)
+        if cap - loss >= n:
+            return L, cap, cap - n, loss
+    return None, None, None, None
+
+
 def selftest():
     """Both estimators against the measured cells, and against each other."""
-    bad_a, bad_b, disagree = [], [], []
+    bad_a, bad_b, bad_d, disagree = [], [], [], []
     for n, m in sorted(MEASURED_LMIN.items()):
         got_a = predict(n, 64)[0]
         got_b = predict_capacity(n, 64)[0]
+        got_d = predict_gated(n, 64)[0]
         if got_a != m:
             bad_a.append((n, got_a, m))
         if got_b != m:
             bad_b.append((n, got_b, m))
-        if got_a != got_b:
-            disagree.append((n, got_a, got_b))
+        if got_d != m:
+            bad_d.append((n, got_d, m))
+        if not (got_a == got_b == got_d):
+            disagree.append((n, got_a, got_b, got_d))
     rc = 0
     k = len(MEASURED_LMIN)
     if bad_a:
@@ -128,12 +246,30 @@ def selftest():
         rc = 1
     else:
         print(f"  B (capacity form)  {k}/{k} measured cells at budget 64")
+    if bad_d:
+        print(f"SELFTEST FAILED  estimator D on {len(bad_d)} cell(s): {bad_d}")
+        rc = 1
+    else:
+        print(f"  D (gated loss)     {k}/{k} measured cells at budget 64")
     if disagree:
-        print(f"SELFTEST FAILED  the two estimators disagree on "
-              f"{len(disagree)} cell(s) (n, A, B): {disagree}")
+        print(f"SELFTEST FAILED  the estimators disagree on "
+              f"{len(disagree)} cell(s) (n, A, B, D): {disagree}")
         rc = 1
     else:
         print(f"  agreement          {k}/{k}")
+    # The terminal cell is the only measured point outside budget 64 that
+    # distinguishes them: A says 17, B and D say 18, measurement says 18
+    # (n=136, L=17, 60 seeds, 42,427s, 0 solves). FINDINGS 41.
+    term = [("A", predict(136, 1024)[0]), ("B", predict_capacity(136, 1024)[0]),
+            ("D", predict_gated(136, 1024)[0])]
+    wrong = [(nm, v) for nm, v in term if v == 17]
+    if [v for _, v in term if v != 17 and v != 18]:
+        print(f"SELFTEST FAILED  terminal cell off the measured range: {term}")
+        rc = 1
+    else:
+        print(f"  terminal n=136     measured 18; "
+              + ", ".join(f"{nm}={v}" for nm, v in term)
+              + (f"  (refuted: {[nm for nm, _ in wrong]})" if wrong else ""))
     print("SELFTEST OK" if rc == 0 else "SELFTEST FAILED")
     return rc
 

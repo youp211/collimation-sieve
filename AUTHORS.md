@@ -56,6 +56,20 @@ Specific contributions that changed the work rather than merely approving it:
   his design, described in his own terms, before any of it was matched to the
   ruin-theory literature that has studied the same shape for a century. The
   matching added names and standard machinery; it did not supply the structure.
+- Read the exponent as a variance axis, which closed the per-level loss law:
+  the loss is a quantile of the chosen bucket's occupancy, and both that
+  distribution and the tail depth it is read at are derivable, so the law has no
+  fitted parameter (FINDINGS 43). It replaced a two-constant fit over nine
+  depths and explains the profile's shape as a consequence rather than a
+  coincidence.
+- The modular reading of the system: each part has a measurable interface and a
+  transfer function, so the composite is composed rather than extrapolated. It
+  holds up as a diagnosis of the defect log -- 17 of the last 25 entries are a
+  value valid inside one module consumed by another -- and it is why the oracle
+  being unmodelled is a composition step rather than a gap.
+- "Test with factors of what you are": scaling a check down rather than running
+  it at size. It is what exposed that the loss law's domain is occupancy rather
+  than depth, and it ran in seconds where the full cells timed out.
 - Ran compute, and signed and timestamped every release.
 
 `sched_unbalanced` in `src/sweep3.py` is reserved for him and left as a stub
@@ -63,7 +77,7 @@ deliberately.
 
 **Claude (Anthropic)** — implementation. Wrote the simulator variants, the
 measurement harnesses, the analysis code, the gates and this documentation.
-Also authored every one of the forty-one defects in CHANGELOG.md, which is the
+Also authored every one of the forty-five defects in CHANGELOG.md, which is the
 honest other half of that contribution.
 
 ## Attribution going forward

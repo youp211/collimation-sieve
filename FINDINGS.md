@@ -1910,10 +1910,12 @@ n=257 at budget 1024 needs L around 29, which is 2^12 times the frontier cell's
 work, so roughly 30,000 hours. It is unreachable on this hardware and does not
 become reachable by waiting.
 
-> **Amended by FINDINGS 39.** The frontier cell is n=136 at budget 1024 **L=18**,
-> not L=16. L=16 has capacity 126 against n=136, so it is ten bits short before
-> any loss and its null is structural. The run that was executed tested the wrong
-> cell.
+> **Amended by FINDINGS 39, resolved by FINDINGS 41.** The frontier cell is
+> n=136 at budget 1024 **L=18**, not L=16: L=16 has capacity 126 against n=136,
+> ten bits short before any loss, so its null was structural. L=17 has since been
+> run -- 0 solves in 60 seeds -- which refutes the root-form predictor at 1.7x
+> its calibration range and leaves the capacity form standing. L=18 is in
+> progress.
 
 What this makes possible is a terminal evidence piece: run the frontier cell,
 n = 136 at budget 1024, and the predictor either holds at 1.7x the largest n it
@@ -1978,6 +1980,12 @@ Prediction, untested and falsifiable: **n=136 at budget 1024 solves at L=18 and
 not at L=17.** Spare 10 against mean loss 2.59 is a wider margin than n=80 L=18
 at budget 64 (spare 12, loss 8.81, rate 0.562), so the rate should be high.
 
+> **L=17 confirmed (FINDINGS 41).** 0 solves in 60 seeds, rate < 0.05 at 95%,
+> best sum_t 130/136. The L=18 half is still running. (An earlier note here
+> said the profile understates the loss by 1.6 to 1.8x; that was CHANGELOG 43,
+> since retracted -- the figure it compared against was `loss + carry`. The
+> margins stated in this section stand.)
+
 
 ### 40. Lambda averages three mechanisms, and each behaves differently
 
@@ -2040,3 +2048,221 @@ expected to hold where it was measured and not to extrapolate.
 Scope: budget 64 at eight depths, budgets 256 and 1024 at two depths each,
 arity 2, mask, deferred carry throughout. Nothing here is measured under any
 other carry policy, and standing item 35 applies.
+
+### 41. The terminal test: the root form is refuted, capacity arithmetic holds
+
+n=136 at budget 1024, L=17, 60 seeds, deferred carry, 42,427 s on 27 cores:
+**0 solves, best sum_t 130/136, rate < 0.05 at 95%.**
+
+The two estimators in `analysis/predict.py` disagree on exactly this cell. The
+root form (A) returns L_min = 17, which asserts a rate like every other measured
+L_min cell, 0.47 to 1.00. The capacity form (B) returns 18, because capacity at
+L=17 is 136 against n=136 -- zero spare, which fails on any positive loss.
+
+Seeing zero solves in 60 seeds at a true rate of 0.47 has probability about
+1e-18. **A is refuted at 1.7x the largest n it was calibrated on.** B's
+prediction is confirmed in the only direction 60 seeds can confirm it: the rate
+is under 0.05, which is not the same as zero (CHANGELOG 39), but it excludes
+everything A implied.
+
+What this settles about the four constants. `PREFIX_BITS`, `CARRY`,
+`LEVEL_OFFSET` and `FLIP_THRESHOLD` were shown redundant inside the calibration
+range by FINDINGS 39, since capacity arithmetic reproduces all nine measured
+L_min without them. They are now also shown **wrong outside it**. A form that is
+redundant where it was fitted and wrong where it was not is retired, and the
+selftest keeps it only as a regression guard on the nine cells.
+
+B's own prediction at L=18 -- capacity 146, spare 10, measured mean loss 2.59 --
+remains untested. A 30-seed run was queued at 262,144 leaves and is expected to
+take about 24 hours.
+
+Scope: one cell, one policy, one arity, 60 seeds. It refutes A and does not
+establish B beyond "not contradicted at the one place they differ." The
+agreement between the two estimators across the nine calibration cells is
+unaffected; so is the 98-of-161 divergence elsewhere, which is now known to
+favour B at one of those 98 points.
+
+### 42. The carry absorbs loss, and the absorption is inverse to the deficit's
+### dispersion
+
+`deficit = loss + carry - spare` is exact (FINDINGS 26) and loss and carry are
+anti-correlated. Measured per collimation rule and policy, n=40 b=64 L=10, 400
+seeds, SE on each correlation 0.050:
+
+| rule | policy | r(loss, carry) | Fano | mean loss |
+| --- | --- | --- | --- | --- |
+| mask | deferred | -0.569 | 0.891 | 2.747 |
+| mask | greedy | -0.909 | 0.962 | 2.957 |
+| interval | deferred | -0.159 | 1.038 | 2.849 |
+| interval | greedy | -0.724 | 1.512 | 3.337 |
+
+**Stronger absorption, lower Fano, in all four.** The ordering is inverse and the
+four values are well separated at this sample size.
+
+This resolves a contradiction. Level-to-level loss correlation at the same cell
+is +0.233 under mask-deferred (3.3 SE) and indistinguishable from zero under the
+other three. Positive correlation between levels should inflate the variance of
+the total and raise Fano -- yet mask, the correlated one, has the LOWER Fano.
+The carry is why: it cancels most of what the correlation adds, so correlated
+loss need not become dispersed deficit. The sign inverts passing through the
+identity.
+
+**Greedy's advantage is coupling, not aggression.** It moves r from -0.569 to
+-0.909 under mask and -0.159 to -0.724 under interval, and in both rules it
+loses MORE on average while solving more often (2.957 against 2.747; 3.337
+against 2.849). A correlation near -0.9 means the carry tracks the loss almost
+one for one, which is what spending on sight does when loss is what creates the
+fraction to spend. That is a mechanism for the 26x advantage of FINDINGS 31,
+where previously there was only "it buys variance".
+
+**Greedy already maximises absorption in this family.** A policy `absorb` was
+written to target the coupling directly: defer only when no loss was just taken,
+which the scheduler can see since `m = min(len(v))` and the steady-state ideal is
+the budget. It is byte-identical to greedy on every column at the test cell --
+rate 0.870, r -0.884, Fano 0.939, mean loss 2.998 under mask; 0.815, -0.733,
+1.565, 3.307 under interval. The reason is structural: `m` reaches the budget
+only before the cap first binds, and there the deferral clause cannot fire
+anyway, so the policy is greedy from the binding level onward.
+
+Beating greedy therefore requires spending MORE than the carry holds -- borrowing
+against future carry -- which is a different mechanism, not a different
+threshold. Every policy tried so far (adaptive, gradient, observed, absorb) has
+varied a threshold on estimated slack, and all four reduce to or lose to greedy.
+
+Scope: one cell at 400 seeds for the absorption table, one at 200 for the
+`absorb` comparison, arity 2, two rules, two reserve sizes. The level-to-level
+correlation that this explains is itself one 3.3-SE result at one cell.
+
+### 43. The per-level loss is a distribution quantile, with no fitted parameter
+
+Reading the exponent as a variance axis closes the per-level loss law.
+
+**The chosen bucket's occupancy is a size-biased binomial.** `collimate` draws
+the bucket size-weighted, `P(bucket k) = |k| / m^arity`, so the occupancy of the
+chosen bucket is `Binomial(P, 2^-t)` size-biased. Closed form against measured,
+P=4096, t=6, 6,000 draws: mean 64.984 against 65.12, sd 7.936 against 7.88. The
+size-bias is why the mean sits above `P/2^t = 64` at all.
+
+**Loss is that distribution's lower quantile, in bits:**
+
+```latex
+\ell(t) = 2\log_2\left[1 - \frac{z}{\sqrt{P/2^{t}}}\right]^{-1}
+```
+
+RMS **0.0717 bits** across seven exponents, t=2 through 8, with zero fitted
+parameters. A first-order expansion gives `\ell \approx (2z/\ln 2)\sqrt{2^t/P}`,
+which fits at RMS 0.0218 with one constant whose value is predicted: `2z/\ln 2`
+is 4.75 at the fifth percentile against 5.16 measured, the 8% gap being the
+expansion understating a convex log.
+
+**And `z` is not free either.** It is the tail depth the pool samples:
+`z(n) = (\mu - Q_{1/(n+1)})/\sigma` from the same distribution. Derived against
+resampled measurement, RMS 0.149 in z units over pool sizes 4 to 2,048, nothing
+fitted. The Gumbel asymptotic `\sqrt{2\ln n}` overshoots by about 21% because the
+occupancy is right-skewed (+0.146), so its left tail is lighter than normal and
+the minimum does not reach as far.
+
+**What this replaces.** `\lambda(p) = 0.321\ln p - 0.328` fitted two constants
+over nine depths at RMS 0.140. The square-root form explains why a logarithm
+fitted: `\lambda` was averaging `\sqrt{2^t/P}` over a schedule. It also explains
+the profile's shape without further assumption -- the parity alternation is `t`
+alternating between 0 and `log2(budget)`, and the declining envelope is `z`
+growing as `(\ln n)^{0.63}` while the pool halves geometrically.
+
+**It is also rule-independent.** Occupancy under mask and interval is
+indistinguishable at every exponent from t=2 to 8: mean 64.94 against 64.91, sd
+7.95 against 7.90, skew 0.146 against 0.173, identical minimum, tail
+probabilities agreeing at every threshold. The difference between the rules is
+not in this module.
+
+**NOT established: the composition across levels.** Summing this law over a
+schedule over-predicts the measured total loss by about 1.7x (4.81 against 2.842
+at n=40 b=64 L=10). The per-level law is validated against per-level
+measurement; chaining it is not. The likely cause is that the composition
+propagates a reduced survivor count forward while the real schedule caps back at
+the budget and recovers, which is the alternation FINDINGS 40 measures and this
+chaining does not reproduce. Until that is resolved, use the law per level and
+the measured profile for totals.
+
+Scope: the distribution check is at one (P, t); the exponent sweep is at
+P=4096, mask, arity 2; `z` is resampled from one cell's occupancy. The size-biased
+binomial should follow at any (P, t) from how `collimate` draws, but it is
+verified at one.
+
+### 44. The quantile law composes only behind a parity gate, and the gate
+### reproduces the envelope, not the positioning
+
+FINDINGS 43 closed the per-level loss law with no fitted parameter. Summing it
+over a schedule does not work, and the failure is structural rather than a
+calibration offset.
+
+**The straight composition over-predicts and the error grows with depth.** Six
+cells at budget 64, total loss in bits, measured against composed: 2.77/4.81,
+4.37/7.22, 5.10/8.45, 6.41/11.48, 7.19/13.01, 8.81/16.50. The ratios drift
+upward -- 1.74, 1.65, 1.66, 1.79, 1.81, 1.87 -- so it compounds.
+
+**The cause is that the real schedule's survivor count recovers and the
+composition's does not.** Tracing n=80 L=18 level by level, the composed `m`
+bounces 37, 53, 56, 27, 62, 37, 25, 56, 33, 50, 61, 45, 52, 64, 58 and never
+settles, so every level qualifies as lossy. The measured profile alternates
+cleanly -- 2.000, 0.114, 1.445, 0.227, 1.243, 0.197, 1.056, 0.161, 0.854, 0.131,
+0.635, 0.098, 0.407, 0.057, 0.187 -- because survivors are capped at the budget
+and `m` returns to it on alternate levels.
+
+**A parity gate fixes the totals.** A state bit flipping each level: on the lossy
+beat charge the quantile loss and carry the reduced `m` forward; on the off-beat
+charge `DUTY` of it and reset `m` to the budget.
+
+```
+model                          params   fit RMS   held-out RMS
+ungated quantile                    0     4.023          1.276
+parity gate, strict (duty 0)         0     0.655          0.529
+parity gate, fitted duty             1     0.268          0.332
+lambda fit                           2     0.168          1.341
+```
+
+Fit set is six cells at budget 64; held out is four cells at budgets 256 and
+1024, with no refit. `DUTY = 0.1267`, consistent with the measured off-beat
+losses of 0.10 to 0.23.
+
+**Lambda wins in range and loses out of it.** This is the first loss law that
+extrapolates across the reserve: 0.332 against 1.341, with half the parameters.
+Lambda's held-out column is not even a clean holdout, since it draws its offset
+from `LAM_BY_LOG2B`, measured at each of those budgets, and it still
+over-predicts by about 1.5x there. Read lambda as a good interpolator at a
+reserve where it has been fitted, which is all the depth rule needs of it.
+
+**It calls the terminal cell from the floor.** Budget 1024: L=16 reaches 124.2
+against n=136, L=17 reaches 134.0 and is short, L=18 reaches 143.8. The measured
+L=17 cell returned 0 solves in 60 seeds over 42,427s with best `sum_t` 130 of
+136 (FINDINGS 41). Estimator D is 9/9 on the budget-64 cells and predicts 18.
+
+**But the gate is not the mechanism.** Its beat is one level out of phase with
+measurement -- heavy levels 2, 4, 6, 8, 10, 12, 14 against the measured 3, 5, 7,
+9, 11, 13, 15 -- so per-level RMS stays at 0.979 bits while the totals land.
+Totals are phase-invariant, which is exactly why they agree. Correcting the phase
+(flipping the start bit, relabelling the output to the level the instrument logs
+it at) does not align it and leaves per-level RMS at 0.981 (CHANGELOG 46). The
+beat is set by which levels have a product above the budget, which the dynamics
+determine, not by where the gate starts.
+
+So the gate reproduces the amplitude envelope and not the positioning. Treating
+it as an explanation of the alternation would repeat CHANGELOG 41's error of
+naming a shape from one side of a feature. Use it for totals and for
+extrapolating across budgets; use FINDINGS 43 per level and the measured profile
+for shape.
+
+**Two other repairs were tried and did not account for the gap.** A cap-recovery
+clause alone, charging no loss when the predicted minimum already exceeds the
+budget, moved RMS from 4.870 to 4.590. Refitting the quantile probability as
+`alpha/n^beta` gave alpha 0.337 and beta 0.25 against the derived 1 and 1, at
+fit RMS 0.296 and held-out 1.464 -- worse than the gate on both. That beta lands
+at a quarter is itself informative: the effective tail depth barely grows with
+pool size, so the operative statistic is near the typical bucket rather than the
+pool minimum, which is consistent with the cap truncating the upper side and the
+reset preventing the minimum from accumulating.
+
+**Correction to FINDINGS 43.** Its "zero fitted parameters" holds per level. Over
+a schedule the composition needs one (`DUTY`), and 43's reading of the parity
+alternation as `t` alternating between 0 and `log2(budget)` is not validated by
+the composition: the gate built on that reading comes out in the wrong phase.

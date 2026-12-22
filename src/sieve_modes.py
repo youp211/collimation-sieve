@@ -180,6 +180,11 @@ def collimate_fast(v1, v2, M, budget, rng, t, stats=None):
     return surv, M >> t
 
 
+OBSERVED_C = 0.6400    # scale on the extreme-value offset, carry_mode="observed"
+OBSERVED_P = 0.7950    # power on ln(pool size); fitted jointly over 21 measured
+                       # per-level losses, RMS 0.140 bits. The pair is what the
+                       # policy needs to turn an observable (pool size) into an
+                       # expected loss; neither is derived.
 ADAPTIVE_LAMBDA = 0.0  # per-level expected loss used by carry_mode="gradient".
                        # The effective bias is levels_left * ADAPTIVE_LAMBDA,
                        # so the correction scales with levels remaining instead
@@ -242,6 +247,54 @@ def level_t(pool, M, budget, carry, carry_mode, arity):
                 t = int(math.floor(want))
         else:
             t = greedy_t
+    if carry_mode == "observed":
+        # Same feedback as "gradient", with the per-level charge computed from
+        # an observable instead of assumed constant. The scheduler already reads
+        # min(len(v)) every level, and future pool sizes are exact because the
+        # pool divides by arity each level -- so the remaining loss is a sum of
+        # known terms, not levels_left times one number.
+        #
+        # At steady state m = budget, so a level's bucket mean is budget and its
+        # spread is sqrt(budget - 1); the survivor count is the minimum over
+        # npool draws, which sits about c*(ln npool)**p standard deviations
+        # below the mean. That gives the expected loss of a level from its pool
+        # size alone (FINDINGS 40's envelope, in closed form).
+        levels_left = 0
+        np_ = len(pool)
+        while np_ > 1:
+            np_ //= arity
+            levels_left += 1
+        per = int(math.floor(math.log2(budget)))
+        spread = math.sqrt(max(0.0, budget - 1))
+        rem_loss, np_ = 0.0, len(pool)
+        for _ in range(levels_left):
+            np_ = max(1, np_ // arity)
+            if np_ < 2:
+                continue
+            mn = budget - spread * OBSERVED_C * (math.log(np_) ** OBSERVED_P)
+            if mn >= budget or mn <= 1.0:
+                continue
+            rem_loss += 2.0 * math.log2(budget / mn)
+        slack = levels_left * per - (M.bit_length() - 1) - rem_loss
+        greedy_t = int(math.floor(total))
+        if slack > 0:
+            t = greedy_t
+            if t > int(math.floor(want)) and product / (1 << t) < budget:
+                t = int(math.floor(want))
+        else:
+            t = greedy_t
+    if carry_mode == "absorb":
+        # Couple spending to loss instead of to a slack threshold. The carry
+        # absorbs loss -- r(loss, carry) runs -0.16 to -0.91 and is inverse to
+        # the deficit's Fano (FINDINGS 42) -- so the objective is coupling, not
+        # aggression. The scheduler can see the loss it just took: m is
+        # min(len(v)) and the steady-state ideal is budget, so m < budget means
+        # a level just lost. Spend then; bank when nothing was lost.
+        greedy_t = int(math.floor(total))
+        t = greedy_t
+        if m >= budget and t > int(math.floor(want)):
+            if product / (1 << t) < budget:
+                t = int(math.floor(want))
     t = max(0, min(t, M.bit_length() - 1))
     return t, total - t
 
