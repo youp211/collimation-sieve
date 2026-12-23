@@ -9,7 +9,7 @@ can be called repeatedly until the sweep finishes.
 
   python3 scalecurve.py --upto 48
 """
-import argparse, csv, math, os, sys, time
+import argparse, csv, os, sys, time
 from multiprocessing import Pool, cpu_count
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "src"))

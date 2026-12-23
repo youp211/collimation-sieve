@@ -9,7 +9,7 @@ INTERPOLATED 50% crossing: a weighted logistic fit of solve rate against
 levels, solved for where it crosses 0.5. Gives fractional levels with a
 standard error, so a policy effect far smaller than one whole level is
 detectable. The old 'first level >= 0.5' rule flips on sampling noise at
-exactly the point the law predicts a coin flip, which is where it matters.
+exactly the point the relation predicts a coin flip, which is where it matters.
 """
 import csv, math, sys, os
 from collections import defaultdict
@@ -20,9 +20,20 @@ except ImportError:
     strict_crossing = None
 
 def erfc_p(z):
+    """Two-sided p-value for a z-score, from the error function alone.
+
+    Written out locally so this analysis needs nothing beyond the standard
+    library, and runs anywhere the simulator runs.
+    """
     return 2 * (1 - 0.5 * (1 + math.erf(z / math.sqrt(2))))
 
 def load(path):
+    """Read a sweep CSV into (solves, trials) per (variant, n, budget, levels).
+
+    Cells accumulate rather than replace: a sweep appended to across several
+    runs adds its trials to the cell it already measured, so no run's trials
+    are silently dropped and none are double-weighted.
+    """
     cells = defaultdict(lambda: [0, 0])
     for r in csv.DictReader(open(path, newline="")):
         k = (r["variant"], int(r["n"]), int(r["budget"]), int(r["levels"]))
@@ -64,6 +75,21 @@ def logistic_crossing(points):
     return lo[0] + frac * span, se, saturated
 
 def main(path):
+    """Two reports from one sweep: variant comparison, then the crossing.
+
+    The comparison pairs cells that match on (n, budget, levels), takes the
+    largest |z| over all of them, and prints the Bonferroni-corrected p beside
+    the uncorrected one -- the maximum over many cells is not a single test,
+    and reporting it as one is how a difference gets claimed from noise. The
+    counts above 1.96 and 2.58 are printed next to how many are expected by
+    chance for the same reason.
+
+    The crossing report then fits each (variant, n, budget) cell and reduces
+    it to the invariant. Saturated cells -- those whose bracket has a level at
+    0 or at every trial solved -- are printed with a marker but kept out of
+    the weighted mean, because their crossing is known only to within the
+    bracket and a weighted mean would treat that as precision.
+    """
     cells = load(path)
     variants = sorted({k[0] for k in cells})
     ns = sorted({k[1] for k in cells})
@@ -129,7 +155,7 @@ def main(path):
             print(f"    {v} - {base}: {dbar:+.4f} +- {sd:.4f} levels  "
                   f"(|z| {abs(dbar)/sd:.2f}, p {erfc_p(abs(dbar)/sd):.3f}, {len(ds)} cells)")
 
-    # ---- crossing in BUDGET at fixed levels: the tradeoff-law test.
+    # ---- crossing in BUDGET at fixed levels: the tradeoff test.
     # With carried bit accounting budget is a continuous knob, so the 50%
     # crossing resolves here where it saturates in levels. If queries x
     # budget50 is constant across levels for a given n, that is a genuine

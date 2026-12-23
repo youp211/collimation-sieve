@@ -2,10 +2,9 @@
 """Turn the fit into a prediction: the n<=28 fits are frozen, applied to
 n=32 and n=36, and checked. Predictions are printed BEFORE the result.
 """
-import os, random, sys
+import os, sys
 from multiprocessing import Pool, cpu_count
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src"))
-from deferred import collimate, level_t
 from querylaw import trial
 
 FITS = {("greedy", 22): (3.48, 1.19), ("greedy", 26): (3.61, 1.41),

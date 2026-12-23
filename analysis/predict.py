@@ -64,6 +64,13 @@ def lam(p, log2b=6.0):
 
 
 def bits(p, log2b=6.0):
+    """Bits estimator A expects a p-productive-level schedule to clear.
+
+    Each productive level clears log2(budget) and gives back lambda(p) of
+    it to short survivor lists; the schedule head and the final carry are
+    the two constants. Estimator A inverts this for p, and the module
+    docstring records where that inversion is refuted.
+    """
     return p * log2b - lam(p, log2b) * p + PREFIX_BITS - CARRY
 
 
@@ -77,12 +84,25 @@ def bits(p, log2b=6.0):
 # canary arm.
 
 def capacity(budget, L):
-    """Loss-free total of per-level t over L levels. No free parameters."""
+    """Loss-free total of per-level t over L levels. No free parameters.
+
+    This is the closed form quoted as the schedule's capacity: the ceiling
+    on bits a depth-L schedule can clear before any loss is taken off. It
+    is walked level by level rather than evaluated in one step because the
+    schedule has three distinct phases, each visible below.
+    """
     m, total = 2, 0
     for _ in range(L):
+        # Vector length squares every level. While the product is still
+        # under the cap nothing clears -- these are the ramp levels, and
+        # they are why a short schedule starts with a prefix of zeros.
         prod = m * m
         t = int(math.log2(prod / budget)) if prod > budget else 0
         total += t
+        # Survivors are the product shifted down by the bits cleared, then
+        # capped at the budget. Once the cap binds, every later level
+        # enters at the budget and clears a constant log2(budget); exactly
+        # one transition level in between clears the part-way amount.
         m = min(prod >> t, budget) if (t or prod > budget) else prod
     return total
 
@@ -106,6 +126,15 @@ def predict_capacity(n, budget=64, max_L=200):
 
 
 def predict(n, budget=64):
+    """Estimator A: smallest L that clears n bits, by the root form.
+
+    Returns (L_min, root, margin, flip). Walks p upward to the first
+    productive-level count whose bits() reaches n, then adds the constant
+    level offset. The flip term is the one free branch: inside
+    FLIP_THRESHOLD of the margin the cell needs one level more. Per the
+    module docstring this form is a regression guard within budget 64,
+    not a predictor outside it.
+    """
     log2b = math.log2(budget)
     p = 2
     while p < 100000 and bits(p, log2b) < n:
@@ -116,7 +145,8 @@ def predict(n, budget=64):
 
 
 # ---------------------------------------------------------------- estimator D
-# Parity-gated quantile loss (FINDINGS 44). The per-level law of FINDINGS 43 is
+# Parity-gated quantile loss (FINDINGS 44). The per-level relation of
+# FINDINGS 43 is
 # parameter-free and accurate per level (RMS 0.0717 bits), but summed over a
 # schedule it over-predicts by about 1.7x with the error growing in depth: the
 # real schedule's survivor count returns to the budget on alternate levels and a
@@ -136,15 +166,26 @@ _OCC = {}
 
 
 def _occupancy(prod, t):
-    """Size-biased binomial occupancy of the chosen bucket: (values, cdf)."""
+    """Size-biased binomial occupancy of the chosen bucket: (values, cdf).
+
+    Collimation drops `prod` pairs into 2^t buckets and keeps one. The
+    bucket kept is reached through a pair, so a bucket is selected in
+    proportion to how many pairs it holds -- size-biased rather than
+    plain binomial. Memoised, because a sweep asks for the same (prod, t)
+    at every seed.
+    """
     key = (prod, t)
     if key in _OCC:
         return _OCC[key]
     pr = 1.0 / 2 ** t
     ex = prod * pr
+    # Too few expected per bucket for the distribution to mean anything;
+    # the caller falls back to the deterministic shift.
     if ex < 2 or pr >= 1:
         _OCC[key] = None
         return None
+    # Twelve standard deviations either side of the mean. Outside that the
+    # mass is negligible and the extra terms only cost time.
     lo = max(1, int(ex - 12 * math.sqrt(ex)))
     hi = min(int(prod), int(ex + 12 * math.sqrt(ex)) + 2)
     if hi <= lo:
@@ -169,6 +210,12 @@ def _occupancy(prod, t):
 
 
 def _quantile(prod, t, pr):
+    """The pr-quantile of that occupancy, or None where it is undefined.
+
+    Used for the worst bucket a level is likely to meet: the schedule is
+    held back by the smallest survivor count in a level, so the quantile
+    asked for falls as the level gets wider.
+    """
     r = _occupancy(prod, t)
     if r is None:
         return None
@@ -186,17 +233,26 @@ def gated_loss(budget, L, duty=DUTY):
     for lv in range(L):
         npool = 2 ** (L - lv)
         prod = m * m
+        # Ramp level: still under the cap, so nothing clears and nothing
+        # is lost.
         if prod <= budget:
             m = prod
             continue
+        # Bits this level asks for, plus the fraction the last level could
+        # not spend. Only whole bits clear, so the remainder is carried
+        # rather than discarded.
         want = math.log2(prod / budget) + carry
         t = int(math.floor(want))
         carry = want - t
+        # With npool pools in the level the schedule meets the smallest of
+        # them, so the quantile tightens as the level widens.
         pr = min(0.5, 1.0 / (npool + 1)) if npool >= 2 else 0.5
         mn = _quantile(prod, t, pr)
         if mn is None:
             m = min(prod >> t, budget)
             continue
+        # Loss is the survivor list's shortfall against the budget,
+        # doubled because the next level squares the length.
         ach = min(max(1, mn), budget)
         raw = 2 * math.log2(budget / ach) if ach < budget else 0.0
         if lossy:
@@ -275,6 +331,7 @@ def selftest():
 
 
 def main():
+    """Command line: L_min per n under estimators A and B, side by side."""
     ap = argparse.ArgumentParser()
     ap.add_argument("--budget", type=int, default=64)
     ap.add_argument("--ns", default="")

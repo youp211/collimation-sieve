@@ -8,15 +8,20 @@ the scan contributes nothing to the test statistic.
 Writes every trial to CSV -- the original run aggregated in memory and printed,
 and the raw data is gone.
 """
-import csv, sys
+import csv, os, sys
 from multiprocessing import Pool, cpu_count
-sys.path.insert(0, "/home/claude/sieve")
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                                "..", "src"))
 from deferred import trial
 
 N, LEVELS, SEEDS = 20, 8, 1000
 BUDGETS = list(range(13, 25))
 SCAN_BASE, TEST_BASE = 0, 10_000_000
-OUT = "/home/claude/data/scan_ops.csv"
+HERE = os.path.dirname(os.path.abspath(__file__))
+# results/ is where this repository keeps run records (see .gitignore:
+# "run records are evidence, not regenerable output"). The original
+# "/home/claude/data/scan_ops.csv" was a path on another machine.
+OUT = os.path.join(HERE, "..", "results", "scan_ops.csv")
 
 if __name__ == "__main__":
     jobs = [(m, N, b, LEVELS, SCAN_BASE + s)

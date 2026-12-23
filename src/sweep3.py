@@ -20,7 +20,12 @@ import argparse, csv, math, os, random, time
 from multiprocessing import Pool, cpu_count
 
 def level_t(pool, M, budget, carry):
-    """Bits to clear this level, decided once for the whole pool."""
+    """Bits to clear this level, decided once for the whole pool.
+
+    Returns (t, carry). Computing t once per level from the pool state plus
+    the carry, instead of per pair, is what makes a level atomic -- the v2
+    defect this version fixes.
+    """
     product = min(len(v) for v in pool) * min(len(v) for v in pool)
     if product <= budget:
         return 0, carry
@@ -29,9 +34,18 @@ def level_t(pool, M, budget, carry):
     return max(0, min(t, M.bit_length() - 1)), total - max(0, min(t, M.bit_length() - 1))
 
 def collimate(v1, v2, M, budget, rng, t, grow):
+    """Combine two vectors and clear t bits. Returns (survivors, new_M).
+
+    `t` is handed in by the level rather than recomputed here, so every pair
+    in a level clears the same count and buckets on the same mask. `grow`
+    enables the growth phase, in which a tensor still under the budget is
+    kept whole; the "blind" variant turns it off.
+    """
     product = len(v1) * len(v2)
     if grow and t == 0 and product <= budget:
         return [(a + b) % M for a in v1 for b in v2], M
+    # Bucket by the low t bits, draw one bucket in proportion to its size,
+    # relabel into M >> t, and cut back to the budget.
     mask = (1 << t) - 1
     buckets = {}
     for a in v1:
@@ -46,6 +60,11 @@ def collimate(v1, v2, M, budget, rng, t, grow):
     return surv, M >> t
 
 def _dom(v, mask):
+    """Most common value of `x & mask` in v -- the vector's dominant residue.
+
+    The residue scheduler pairs on this, so it needs one representative
+    residue per vector rather than the whole distribution.
+    """
     h = {}
     for x in v:
         k = x & mask
@@ -53,6 +72,7 @@ def _dom(v, mask):
     return max(h, key=h.get)
 
 def sched_consecutive(pool, t, rng):
+    """Pair neighbours: (0,1), (2,3), ... -- the baseline schedule."""
     return [(i, i + 1) for i in range(0, len(pool) - 1, 2)]
 
 def sched_residue(pool, t, rng):
@@ -60,6 +80,9 @@ def sched_residue(pool, t, rng):
     if t == 0:
         return sched_consecutive(pool, t, rng)
     mask = (1 << t) - 1
+    # Index the pool by dominant residue, then look for a mate whose residue
+    # is the complement: those two vectors have the most sums landing in one
+    # bucket, so the pairing aims to lose fewer survivors.
     groups = {}
     for i, v in enumerate(pool):
         groups.setdefault(_dom(v, mask), []).append(i)
@@ -70,6 +93,8 @@ def sched_residue(pool, t, rng):
         comp = (-_dom(pool[i], mask)) & mask
         mate = next((j for j in groups.get(comp, []) if j not in seen and j != i), None)
         if mate is None:
+            # No complement free: fall back to the next unused vector, so the
+            # level still pairs everything rather than dropping a vector.
             mate = next((j for j in range(i + 1, len(pool)) if j not in seen), None)
         if mate is None:
             break
@@ -78,6 +103,8 @@ def sched_residue(pool, t, rng):
     return pairs
 
 def sched_unbalanced(pool, t, rng):
+    """Placeholder: trial() catches the NotImplementedError and drops the row,
+    so the variant can be listed in a sweep without producing results."""
     raise NotImplementedError("sched_unbalanced")
 
 VARIANTS = {
@@ -88,6 +115,13 @@ VARIANTS = {
 }
 
 def trial(args):
+    """One run of one variant. Returns a result dict, or None if the variant
+    is not implemented.
+
+    `solved` means the modulus reached 1, i.e. the schedule cleared all n
+    bits. `peak_list` is the longest vector seen, which is the memory figure
+    the closed form is checked against.
+    """
     variant, n, budget, levels, seed = args
     cfg = VARIANTS[variant]
     rng = random.Random(seed)
@@ -119,6 +153,12 @@ FIELDS = ["variant","n","budget","levels","seed","solved","queries",
           "bits_cleared","peak_list","secs"]
 
 def main():
+    """Run a grid of trials to CSV, skipping cells already present.
+
+    The run is resumable because the output is read back first: a sweep this
+    size is interrupted often, and re-running completed cells would waste the
+    seeds as well as the time.
+    """
     p = argparse.ArgumentParser()
     p.add_argument("--out", default="results.csv")
     p.add_argument("--seeds", type=int, default=200)
@@ -142,6 +182,9 @@ def main():
         for n in map(int, a.ns.split(",")):
             for budget in map(int, a.budgets.split(",")):
                 for levels in map(int, a.levels.split(",")):
+                    # Cost of a cell is about 2^levels * budget^2 element
+                    # operations; past --max-ops the cell is skipped rather
+                    # than left to run for days.
                     if (1 << levels) * budget ** 2 > a.max_ops:
                         skipped += 1; continue
                     for seed in range(a.seeds):

@@ -8,20 +8,33 @@ many survived, the modulus, and the running bit total.
 
   python3 trace.py --n 20 --budget 16 --levels 8 --carry deferred --seed 0
 """
-import argparse, math, os, random, sys
+import argparse, os, random, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "src"))
 from sieve_modes import collimate, level_t
 
 def run(mode, carry_mode, n, budget, levels, seed, arity=2):
+    """One traced run: (per-level log, solved flag, sum of t).
+
+    The same schedule a normal trial runs, with every level recorded
+    instead of the totals alone. `solved` means the modulus reached 1,
+    i.e. the schedule cleared n bits.
+    """
     rng = random.Random(seed)
     M, carry, ts, log = 1 << n, 0.0, [], []
+    # The leaves: one starting vector per leaf pool.
     pool = [[0, rng.randrange(M)] for _ in range(arity ** levels)]
     lvl = 0
     while len(pool) > 1 and M > 1:
         lvl += 1
+        # Bits cleared is decided once for the whole level, from a
+        # realised minimum across it -- the level-wide read the record
+        # flags as a divergence from the published algorithm.
         t, carry = level_t(pool, M, budget, carry, carry_mode, arity)
         ts.append(t)
+        # Collimate each group of `arity` pools into one survivor vector,
+        # accumulating bucket and chosen-bucket counts so the level can be
+        # compared between the two rules afterwards.
         nb = cz = 0
         out, nM = [], M
         for i in range(0, len(pool) - arity + 1, arity):
@@ -38,6 +51,8 @@ def run(mode, carry_mode, n, budget, levels, seed, arity=2):
     return log, int(M == 1), sum(ts)
 
 def main():
+    """Command line: trace one seed under both rules side by side, marking
+    the first level at which they diverge."""
     ap = argparse.ArgumentParser()
     ap.add_argument("--n", type=int, default=20)
     ap.add_argument("--budget", type=int, default=16)

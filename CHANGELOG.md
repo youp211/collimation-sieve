@@ -625,7 +625,7 @@ Standing items 35 (every L_min measured under deferred) and 30 (the cliff is
 budget-specific) are both downstream of the same habit: a classification taken
 as structural when it was a summary of where measurements had been taken.
 
-## 40. A structural shortfall was charged to the loss law (2026-12-20)
+## 40. A structural shortfall was charged to the loss relation (2026-12-20)
 
 The frontier run tested n=136 at budget 1024 with L=16 and got 0/200 with best
 sum_t 120/136. That was read as evidence against the predictor, and the deficit
@@ -1425,7 +1425,7 @@ named nine of them. The runner has had twelve since entry 48 added
 `memory-model` and `memory-refusal`, and the renaming of `se-coverage` to
 `percentile-coverage` in entry 47 never reached the list either. The count was
 never load-bearing, but the list is what a reader uses to decide what is
-covered, so a reader checking whether the memory law was gated would have
+covered, so a reader checking whether the memory closed form was gated would have
 concluded it was not. Now thirteen, named as the runner names them.
 
 ### Verification
@@ -1687,3 +1687,147 @@ Responsibility is recorded rather than attributed outward: the faulty
 re-measurement was produced by a subagent dispatched by this session, under an
 instruction set this session wrote, and that instruction set did not require
 environment pinning for any probe it asked for.
+
+
+## 56. Eight claims in the record were corrected before release (2026-12-23)
+
+Eight corrections, drafted across the December 22-23 sessions and landed here in
+one pass. Nothing measured changed; what changed is what the prose claims the
+measurements mean. Each is traceable to the work that found it.
+
+1. **`RESULTS.md`, "It scales `2^(n/4)`".** The exponent is
+   `n/log2(budget)`; `2^(n/4)` is the budget-18 row. Measured slopes of
+   `L_min` against `n`: 0.3750 at budget 16, 0.2500 at 32, 0.1786 at 64,
+   0.1429 at 128 -- i.e. `1/log2(budget)`, the capacity floor. One thing a
+   reader following this into the code will hit: `analysis/remeasure.py`,
+   `analysis/analyze.py` and `analysis/lawfit.py` still reduce their reported
+   constant `c` against a fixed `- n/4`, and `analysis/REMEASURE.tsv` is their
+   output. That is a reference line chosen once so that figures stay
+   comparable across those tables, not a claim about the exponent. It is left
+   as it is deliberately: changing it would silently rebase every recorded `c`
+   in this repository.
+2. **`RESULTS.md`, "every curve here is a line of slope 0.25".** Every curve
+   here is a line because every curve here was measured at a *fixed* budget.
+   The slope is `1/log2(budget)`, and 0.25 is the budget-16 value.
+3. **`RESULTS.md`, "not of the sieve family".** Overstated. The
+   `2^O(sqrt(n))` time-memory curve traced when the budget is grown as
+   `2^sqrt(n)` is shared with Wagner-type classical k-tree algorithms, and the
+   collimation rule does not move it, so the cost function is necessary but
+   not sufficient for sieve membership -- it excludes nothing either. Replaced
+   with the positioning statement now in Scope.
+4. **`README.md:4` and `README.md:93`,** the same `2^(n/4)` claim, same fix.
+5. **FINDINGS 19, "Raising the budget changes the slope and not the shape".**
+   The measurements stand; the inference does not. The comparison cannot
+   produce a bend, because Result 4's capacity floor fixes the shape at any
+   fixed budget. Corrected in place at that entry rather than silently.
+6. **`RESULTS.md`, the naming gate.** Restated against the rows Peikert
+   actually simulated (Figures 2-3 of eprint 2019/725, on a real group order)
+   instead of the extrapolated Figure 1. Figure 1 reproduces from the paper's
+   own stated relations with no simulator at all -- QRACM exactly at all five
+   CSIDH-512 rows, queries within 0.4 bits, depth exactly -- so reproducing it
+   establishes nothing about this model, and the gate as previously written
+   was clearable by arithmetic. The restated gate carries no requirement for a
+   streaming evaluator: that obstruction is a property of `level_t`, which is
+   itself one of the divergences the gate asks to remove.
+7. **The word "law", repo-wide.** Forty-seven uses naming one of this
+   project's own results now read "relation" where the quantity is fitted and
+   "closed form" where it is exact; "identity" for the solve condition. Ten
+   uses stay, where the word is the subject rather than the claim: "power law"
+   as a mathematical form, one quoted verdict string, and the sentences that
+   refuse the status or name the error. The last three statuses are stronger
+   than "law", not weaker, and were not downgraded. Verified on the patched
+   tree before landing: 13 of 13 gates, golden trace byte-identical across 12
+   traces and 80 levels.
+8. **The slack constant `c` was transcribed with an extra exponentiation.**
+   `RESULTS.md` and FINDINGS 25b wrote `c = 2^p - log2(budget) mod
+   log2(budget)` with `p` overloaded. Read literally that gives 256 - 6 at
+   budget 64, where the value tabulated and verified in the same entry is
+   8 - 6 = 2. The quantity is `c = (p - log2(budget)) mod log2(budget)` with
+   `p` the *exponent* of the first squared vector length exceeding the budget,
+   equivalently the least power of two strictly greater than `log2(budget)`.
+   Stated that way it reproduces every verified row, and the capacity closed
+   form `capacity(L) = (p - log2(budget)) + (L - 1 - j*)*log2(budget)` built on
+   it matches all 371 cells of the three frontier sweeps with zero mismatches.
+   `spare` is unaffected, because the outer reduction absorbs the difference;
+   the published formula was wrong, the arithmetic behind it was not.
+
+What the sequence has in common: six of the eight are a measurement regime
+mistaken for a property of the object, and the other two are a transcription
+and a word. None was found by a failing gate, because no gate reads prose.
+
+## 57. The release pass: two paths from another machine, and twenty-two
+       `Pool.map` call sites entry 53 never reached (2026-12-23)
+
+Not a defect found by a gate either. This entry records what the release pass
+changed in the code, so a reader diffing this commit can tell the cosmetic
+changes from the two behavioural ones, and records two findings it made but
+deliberately did not act on.
+
+**`analysis/scan_ops.py` could never have run, in two independent ways.** It
+opened with `sys.path.insert(0, "/home/claude/sieve")` and wrote to
+`OUT = "/home/claude/data/scan_ops.csv"` -- both paths inside a sandbox on a
+different machine, neither of which has ever existed here. So the script could
+not import `src/` and, had it imported, could not have written its output. It
+is cited by nothing and no gate covers it, which is why nothing caught it. This
+is the entry 47a defect in a second file: the same hardcoded container path,
+found the same way, by running the thing. Both are now resolved relative to the
+script, the output into `results/`, which is where this repository keeps run
+records. These two lines are the only executable lines this pass changed.
+
+**Entry 53's fix reached three call sites of thirty-four.** That entry diagnosed
+`Pool.map` handing a whole chunk to one worker and fixed `chunksize=1` at
+"all three call sites" -- `loss_profile`, `deficit_stats` and `_run_cells`,
+all three of them in `remote/dst_cells.py`. Counted across the tree by parsing
+every module there are thirty-four `map`/`imap`/`starmap` call sites on a pool:
+six at `chunksize=1` (the three above, plus `remote/dst_run.py:161`,
+`analysis/curves.py:36` and `analysis/deficit.py:98`), six that pass no
+chunksize and take the default, and **twenty-two that still pass a value
+between 2 and 64** -- sixteen in `analysis/`, five in `src/`, one in
+`archive/`. The largest are `scan_ops.py`, `sensitivity.py` and `stage2.py` at
+64 and `disttest.py` at 48; `src/deferred.py`, `src/probe.py` and
+`src/zeros.py` sit at 16, which means the simulator's own sweep drivers carry
+it too.
+
+Nothing measured moves. Every task is seeded from its own arguments,
+`Pool.map` returns in input order whatever the chunksize, and the per-worker
+globals the carry policies read are set identically in every worker -- exactly
+as entry 53 established, and the reason it recorded "nothing measured was
+wrong, only slow". The cost is wall time, and on any run whose batch is at or
+below the chunk size it is the whole difference between one core and all of
+them. **Left as it is**, and recorded here rather than fixed, because a pass
+whose warrant is that it cannot move behaviour is the wrong pass in which to
+change twenty-two scheduling parameters. It is the largest single item left
+open by this commit.
+
+**Comments, in sixteen files.** Every function in `src/` and `analysis/`, and
+every `g_*` gate in `regress.py`, now opens with what it does and -- for the
+gates -- what it would catch. Verified mechanically rather than by eye: each
+touched file was parsed and compared by `ast.dump` against its previous
+version with docstrings stripped. Thirteen files differ at all, eleven of them
+only by a removed import, and the remaining two are `lawfit.py`'s printed
+string (entry 56 item 7) and `scan_ops.py` above.
+
+Three things the comments record rather than fix, because fixing any of them
+moves behaviour:
+
+  - `src/sieve_modes.py`: `collimate`'s docstring sits *after* the `mask_fast`
+    early return, so `collimate.__doc__` is `None`. Moving it changes the AST.
+  - `src/sieve_modes.py`: `sched_unbalanced` raises `NotImplementedError`
+    unconditionally while `"unbalanced"` is still listed in `VARIANTS`, so a
+    sweep naming that variant yields no rows and no error.
+  - `src/csieve2.py`: `run` still takes the level modulus and carry from the
+    last pair -- the entry 2 defect. It is the superseded v2 simulator and is
+    kept as the record of that defect; `src/sweep3.py` is the fixed one.
+
+**Eleven unused imports removed**, across ten files in `analysis/` and `src/`.
+Each was confirmed unreferenced by walking the module's syntax tree, not by
+grep, and confirmed not re-exported. Nothing else was deleted: six uncited
+one-off probe scripts and the `.ots.bak` receipts were kept, because deleting
+them is a judgment about what the archive is for and not a fact about the code.
+
+**`.gitignore`.** `*.csv` and `*.log` are ignored repo-wide, with one
+deliberate exception for `results/*.csv` on the ground that run records are
+evidence rather than regenerable output. `data/` now carries the same
+exception, for the same reason: `writeups/release/` footnotes every figure it
+states to a file in there, so without the exception the package would commit
+its claims and ignore its sources.

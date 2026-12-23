@@ -1,10 +1,13 @@
 # collimation-sieve
 
 **Scope, first: this is not a faithful model of Kuperberg's collimation sieve.**
-It scales as roughly `2^(n/4)`, which is exponential in `n`; the collimation
-sieve runs in `exp(O(sqrt(log N)))` time and queries, which for an `n`-bit group
-order is `2^O(sqrt(n))`. Those are different scaling laws, so this simulates the
-*shape* of a collimation-style search, not the algorithm it is named after.
+At a fixed budget it scales as `2^(n/log2(budget))`, which is exponential in
+`n`; the collimation sieve runs in `exp(O(sqrt(log N)))` time and queries, which
+for an `n`-bit group order is `2^O(sqrt(n))`. Those are different cost
+functions, so this simulates the *shape* of a collimation-style search, not the
+algorithm it is named after. (`2^(n/4)`, quoted here until entry 56, is the
+budget-18 row of that relation, not a property of the construction; the slope at
+a fixed budget is `1/log2(budget)` -- see `RESULTS.md`.)
 Nothing measured here is evidence about collimation sieves, CSIDH, or
 isogeny-based cryptography. It is a learning artifact plus a reusable
 measurement harness.
@@ -52,7 +55,7 @@ order.
 | `analysis/gridtest.py` | Grid-sensitivity harness: same seeds, two budget grids, measures the disagreement. |
 | `analysis/test_estimators.py` | Validation gate against synthetic data whose true crossing is known by construction. |
 | `analysis/predict.py` | The L_min rule in code, with a selftest over the nine measured cells. Every constant is measured, not fitted to L_min. |
-| `analysis/feasible.py` | Reachable frontier from the measured cost and memory laws: largest n at each budget for a stated RAM, wall clock and process count. |
+| `analysis/feasible.py` | Reachable frontier from the measured cost and memory relations: largest n at each budget for a stated RAM, wall clock and process count. |
 | `remote/dst_cells.py` | Cell classifier for dst. Imports `sieve_modes` from its own directory rather than embedding a copy. |
 | `remote/dst_cells.py --loss` | Per-level loss profile, the cheap measurement the L_min predictor is built from: 300 seeds, no rare event. |
 | `remote/dst_cells.py --sweep` | Runs several carry policies in turn on the same cells, each with the full process count. |
@@ -90,9 +93,10 @@ python3 analysis/gridtest.py gA.csv gB.csv
 
 ## The portable part: knobs
 
-Nothing in `FINDINGS.md` transfers. The simulator scales `2^(n/4)` where the
-real collimation sieve is subexponential in `sqrt(n)`, so every result here is a
-true statement about this code and not about any cryptosystem.
+Nothing in `FINDINGS.md` transfers. At a fixed budget the simulator scales
+`2^(n/log2(budget))` where the real collimation sieve is subexponential in
+`sqrt(n)`, so every result here is a true statement about this code and not
+about any cryptosystem.
 
 What transfers is the accounting of knobs, and it transfers because it does not
 depend on the model being right. Of the fifteen defects logged on 2026-12-19,
@@ -189,7 +193,7 @@ anyway and died with the OOM killer in every worker (CHANGELOG 37). A capacity
 formula implicit in `ideal_m_seq`, which the loss harness calls on every run,
 says n=136 at budget 1024 with L=16 is ten bits short of n before any loss
 exists; that cell was queued for 200 seeds and ran for eleven hours, and its null
-was then read as evidence against the loss law and drove two further runs
+was then read as evidence against the loss relation and drove two further runs
 (CHANGELOG 40). Both formulas were in this repository, in writing, when the runs
 were sized. The cost of checking is four lines; the cost of not checking was a
 day of compute and a wrong inference about the quantity under study.

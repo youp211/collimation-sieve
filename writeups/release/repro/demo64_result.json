@@ -1,0 +1,16 @@
+{
+  "n": 64,
+  "budget": 1024,
+  "L": 11,
+  "capacity": 76,
+  "key_hex": "0xa585a4709c2e7481",
+  "key_bits": 64,
+  "plaintext": "HELLO 64",
+  "ciphertext_hex": "0xedcaf0bceb4eaab5",
+  "recovered_hex": "0xa585a4709c2e7481",
+  "exact_match": true,
+  "runs_to_recover": 1,
+  "decrypted": "HELLO 64",
+  "solve_rate_60": 1.0,
+  "recover_rate_60": 0.5166666666666667
+}

@@ -30,7 +30,7 @@ file's header still names the interval columns `se` and `se_infl` from the
 delta-method era: in rows from 2026-12-19T18:47Z onward they hold the 2.5% and
 97.5% bootstrap bounds of budget50, and `se_c` holds (c_hi - c_lo)/3.92.
 """
-import argparse, csv, math, os, sys, time
+import argparse, math, os, sys, time
 from multiprocessing import Pool, cpu_count
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE); sys.path.insert(0, os.path.join(HERE, "..", "src"))
@@ -44,10 +44,27 @@ NOT_BRACKETED = "0.5 not bracketed"   # strict_crossing's reason, matched verbat
 DEEP_OFFSET = 500_000                 # deep seeds are base + DEEP_OFFSET + s, every deepened budget alike
 
 def run(jobs, procs):
+    """Fan a list of (variant, n, budget, levels, seed) jobs across workers.
+
+    chunksize=32 is the value CHANGELOG 53 identifies as the defect, not a
+    guard against it: Pool.map hands a whole chunk to one worker, so a batch
+    of 32 or fewer runs on one core while the rest idle. That entry fixed the
+    three call sites in remote/ and did not reach this one. Nothing measured
+    moves -- every task is seeded from its own arguments and Pool.map returns
+    in input order -- so this is wall time only, and it is left as it is
+    because changing it is outside a pass that is meant to be behaviourally
+    inert.
+    """
     with Pool(procs) as p:
         return p.map(trial, jobs, chunksize=32)
 
 def tally(rows):
+    """Collapse per-trial rows into (solves, trials) per cell.
+
+    Every rate downstream is recomputed from these two counts, so a cell
+    measured in two passes can be added to without the earlier trials being
+    re-weighted or lost.
+    """
     agg = {}
     for r in rows:
         k = (r["variant"], r["levels"], r["budget"])
@@ -55,6 +72,12 @@ def tally(rows):
     return agg
 
 def deep_pts(deep, v, L):
+    """One cell's deep points as strict_crossing takes them: (budget, solves,
+    trials), ordered by budget.
+
+    Rebuilt from `deep` on each call rather than cached, so a budget added by
+    the extension pass is picked up with no further bookkeeping.
+    """
     return [(b, deep[(v, L, b)][0], deep[(v, L, b)][1])
             for b in sorted(bl for (vv, LL, bl) in deep if (vv, LL) == (v, L))]
 
@@ -104,6 +127,19 @@ def extend(deep, brackets, a):
     return extended
 
 def main():
+    """Locate, deepen, extend if needed, estimate, record.
+
+    The passes are separated because they answer different questions on
+    different seeds. The locate pass is cheap and only has to put the crossing
+    between two integer budgets. The deep pass re-measures just those budgets
+    on seeds disjoint from the locate pass, so the locating never contributes
+    to the estimate. The extension pass is the exception handler for the one
+    way that can fail -- a bracket good enough at locate depth that is not a
+    bracket at deep depth -- and it refuses rather than guesses when the deep
+    rates are merely noisy. Only then is the crossing estimated, with a
+    bootstrap interval, and appended to the record with the parameters that
+    produced it.
+    """
     ap = argparse.ArgumentParser()
     ap.add_argument("--n", type=int, default=28)
     ap.add_argument("--levels", default="9,10")
@@ -123,6 +159,7 @@ def main():
               f"extend={a.max_extend}")
     print(params, flush=True)
 
+    # Pass 1, locate: the coarse per-level window, cheap seeds.
     t0 = time.time()
     jobs = [(v, a.n, b, L, a.base + s) for v in VR for L in LV
             for b in WINDOWS[L] for s in range(a.locate_seeds)]
@@ -145,12 +182,15 @@ def main():
     if not brackets:
         print("\nnothing bracketed; nothing to deepen"); return
 
+    # Pass 2, deepen: only the integer budgets spanning each bracket, and on
+    # seeds offset away from the locate pass so the two never share a trial.
     jobs = [(v, a.n, b, L, a.base + DEEP_OFFSET + s) for (v, L), bl in brackets.items()
             for b in bl for s in range(a.deep_seeds)]
     print(f"\ndeep: {len(jobs)} trials over "
           f"{ {k: v for k, v in brackets.items()} }", flush=True)
     deep = tally(run(jobs, a.procs))
 
+    # Pass 3, extend: only for cells the deep rates failed to bracket.
     extended = extend(deep, brackets, a)
 
     print(f"\n{'variant':>8}{'L':>4}  deep rates")

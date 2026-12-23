@@ -27,7 +27,7 @@ are superseded, seven more claims are retired outright. The honest accounting:
 **The one pattern worth carrying out of this.** Every durable result is exact
 and integer-valued -- a ceiling, a sum of bits, a count of levels. Every
 retracted result came from fitting a continuous model to a quantized system:
-the power laws, the `T x M^k` invariants, `A = n`, the `n/t_bar + c` query law,
+the power laws, the `T x M^k` invariants, `A = n`, the `n/t_bar + c` query relation,
 two inflation factors fitted to a defect that was not in the scale, and a
 +0.044 bias that turned out to be grid spacing. Not one of them failed because
 the statistics were done badly. They failed because a continuous fit was the
@@ -74,7 +74,7 @@ carry an inline note rather than being moved or deleted.
 
 - Anything in Retired below.
 - Sections 5 and 6 as originally worded (see their inline notes).
-- The query law in the form `L_min = n/t_bar + c` (sections 10, 11) -- superseded by 12, and partly an arithmetic identity.
+- The query relation in the form `L_min = n/t_bar + c` (sections 10, 11) -- superseded by 12, and partly an arithmetic identity.
 - Any claim about collimation sieves, CSIDH or isogeny cryptography. Every result here is about this simulator.
 
 ## Provenance
@@ -86,8 +86,8 @@ Commits, as recorded by git:
 | `41d2d76` | 2026-12-19 10:06 | first validated crossing |
 | `d884ab3` | 2026-12-19 10:51 | validation suite; SEs understated |
 | `955b4ec` | 2026-12-19 17:46 | floor is arithmetic, 48/48 |
-| `a0d3ee5` | 2026-12-19 17:53 | query law, slope measured |
-| `9fba4e5` | 2026-12-19 17:55 | t_bar drift; law partly definitional |
+| `a0d3ee5` | 2026-12-19 17:53 | query relation, slope measured |
+| `9fba4e5` | 2026-12-19 17:55 | t_bar drift; relation partly definitional |
 | `16b815a` | 2026-12-19 18:05 | closed form, 29/30, zero parameters |
 
 **Gap in the record.** Tags `v0.3` and `v0.4` both point at `41d2d76`. Every
@@ -139,7 +139,7 @@ lunch in initialization: the binding constraint is total queries, which is
 the algorithm's own cost metric. At 256 queries n=28 is infeasible under
 every split and budget tested.
 
-#### Open: the query law
+#### Open: the query relation
 
 The mechanism suggests max sum(t) ~ (productive levels) x (bits per level),
 with productive levels ~ log2(Q) - c, hence Q ~ 2^(n / t_per_level + c).
@@ -339,7 +339,7 @@ Materiality, which is the saving grace:
 
 #### What this settles about method
 
-Crossings were the instrument for the fitted laws, every one of which is now
+Crossings were the instrument for the fitted relations, every one of which is now
 retired. The surviving Tier 1 results -- the closed form and the exact zeros --
 are integer-valued and need no interpolation at all, which is precisely why
 they have no free parameters and no bias term. The lesson is not that the
@@ -597,7 +597,7 @@ b~18). The first policy here with both a measurable effect and a mechanism.
 > **Superseded (2026-12-19) by section 12, which it anticipated.** The
 > reasoning here -- `floor(log2 b)` bits over the saturated levels -- is the
 > closed form, found this morning and then rediscovered the long way via two
-> fitted laws that were abandoned. Worth remembering as an argument for
+> fitted relations that were abandoned. Worth remembering as an argument for
 > following a mechanism when it first appears.
 
 Deferred at b=13,14,15 returns exactly 0.000 over 900 seeds with max cleared
@@ -607,7 +607,7 @@ becomes 24, rate jumps to 0.678. A reproducible exact zero is a deterministic
 boundary with no interpolation error -- a better anchor than a fitted crossing.
 
 
-### 10. The query law: supported at n=32, over-predicts at n=36
+### 10. The query relation: supported at n=32, over-predicts at n=36
 
 Feasibility needs no solve rates, so the minimum query count is cheap to
 locate: sweep L, take the smallest where max sum(t) >= n.
@@ -633,9 +633,9 @@ Applying those fits to n=32 and n=36 (analysis/extrap.py):
     n=32   4 of 4 exact hits
     n=36   1 of 4; all three misses over-predict by exactly one level
 
-5 of 8 overall. The miss structure is one-directional -- the law never
+5 of 8 overall. The miss structure is one-directional -- the relation never
 under-predicts -- so the functional form is slightly wrong rather than the
-law being wrong: something makes large n cheaper than linear-in-n implies.
+relation being wrong: something makes large n cheaper than linear-in-n implies.
 The obvious candidate is that `t_bar` drifts upward with n, since more levels
 let lists fill more completely, making n/t_bar(n) with a frozen t_bar
 overestimate. Untested; measuring t_bar at n=36 would settle it in seconds.
@@ -648,7 +648,7 @@ flat schedule, stated in the algorithm's own cost metric rather than as a
 solve-rate difference.
 
 
-### 11. t_bar drifts with n, and the law is partly definitional
+### 11. t_bar drifts with n, and the relation is partly definitional
 
 The n=36 over-prediction is explained. `t_bar` is not constant: across
 n = 20, 28, 36 it rises by 0.25-0.38, and re-predicting n=36 with `t_bar`
@@ -676,7 +676,7 @@ on its own, which is not done.
 
 What survives as non-trivial: `t_bar` is CAPPED near 3.2-3.9 across every
 cell measured, and the cap should come from the budget, since t per level
-cannot exceed log2(product/budget). A law resting on that cap rather than
+cannot exceed log2(product/budget). A relation resting on that cap rather than
 on a fitted t_bar would be predictive. Finding the right form is open.
 
 
@@ -774,7 +774,7 @@ t values across 216 levels is clean enough to want confirming.
 **Consequence for modelling.** The constant varies WITH STRUCTURE, as a
 function of frac(log2 b), not as noise about 0.8. Fitting a scale factor per
 point would reproduce the numbers and erase the structure. Auto-scaling is
-right for choosing where a search starts, and wrong inside a law: a model that
+right for choosing where a search starts, and wrong inside a relation: a model that
 adapts at every point interpolates its own data and stops being falsifiable.
 
 ### 19. The scale curve: linear to n=64, unresolved at 72
@@ -792,6 +792,15 @@ form of section 12.
 No bend. Raising the budget changes the slope -- n/4+3 at budget 18, 3n/16+3 at
 64 -- and not the shape. Both are straight lines, i.e. exponential with a small
 constant, not subexponential.
+
+**Correction (entry 56).** The measurements above stand; this inference does
+not. The comparison cannot produce a bend, because the capacity floor of
+Result 4 fixes the shape at any fixed budget: at fixed budget the curve is a
+line whatever the budget is, and the slope is `1/log2(budget)`. A bend requires
+the budget to grow with `n`; grown as `2^sqrt(n)` the same construction does
+trace a `2^O(sqrt(n))` curve. "Changes the slope and not the shape" is
+therefore a property of the measurement regime, not a finding about the
+construction.
 
 Against a sqrt(n) shape anchored at the same right-hand point, ours is FLATTER
 through the measured range and crosses it. Extrapolated to n=257 (CSIDH-512):
@@ -1168,7 +1177,7 @@ between fits identically. None of this touches the `2^(n/4)` versus
 `2^O(sqrt n)` problem in FINDINGS 19's closing note: a better description of the
 model's own curve is not evidence the model matches the real sieve.
 
-#### 25a. The threshold is a small-n correction, not part of the law
+#### 25a. The threshold is a small-n correction, not part of the relation
 
 > **Partly withdrawn.** The asymptotic rule `L_min = ideal(n) + 1` claimed
 > here is false: n=80 fails at L=17 under every carry policy tested, so
@@ -1254,9 +1263,12 @@ integer n from 12 to 160:
      512      9        c = 7        spare in {0..8}
 ```
 
-`c` is derived, not fitted: it is `2^p - log2(b)` reduced mod `log2(b)`, where
-`2^p` is the first squared vector length exceeding the budget (256 for budgets
-16 to 256, 65536 for 512). Spare is bounded by `log2(b) - 1` at every budget
+`c` is derived, not fitted: it is `p - log2(b)` reduced mod `log2(b)`, where
+`p` is the EXPONENT of the first squared vector length exceeding the budget
+(8 for budgets 16 to 256, 16 for 512) -- equivalently the least power of two
+strictly greater than `log2(b)`. Written as `2^p - log2(b)` until entry 56,
+which does not reproduce the table above: at budget 64 it gives 256 - 6, where
+the tabulated and verified value is 8 - 6 = 2. Spare is bounded by `log2(b) - 1` at every budget
 while productive levels grow like `n/log2(b)`, so **spare per level falls to
 zero at every budget**. The conclusion drawn from that here --
 `L_min = ideal(n) + 1` asymptotically, at every budget -- is **false**: n=80
@@ -1383,13 +1395,13 @@ level, and `spare`, which is known in closed form. That is a different and
 better-posed problem than fitting a boundary.
 
 Open: `loss` is defined against the ideal per-level `m` and measured as
-`2*log2(m_ideal/m_actual)`; whether its per-level law is stable enough to
+`2*log2(m_ideal/m_actual)`; whether its per-level relation is stable enough to
 compose into a predictive rate, given the anti-correlation with carry, is
 untested. The identity holds regardless -- it is accounting, not a model.
 
 ### 27. n=80 refutes the derived rule; the fit's slope was the derivable one
 
-> **Quadratic loss law withdrawn.** The `lambda = 0.0487*L` fit here compares
+> **Quadratic loss relation withdrawn.** The `lambda = 0.0487*L` fit here compares
 > schedules rather than depths. With deep profiles lambda is logarithmic and
 > total loss is `L*ln(L)`, so the ceiling at n ~ 187 does not exist. See
 > FINDINGS 30 and CHANGELOG 33. The scaling observation -- that the gap grows
@@ -1743,7 +1755,7 @@ where the roots are. Away from the crossing they separate:
     1024      225      219    -6
 ```
 
-So two points bracket a **root**; they do not establish the law. Extrapolating
+So two points bracket a **root**; they do not establish the relation. Extrapolating
 to a new depth needs a profile measured near that depth, not two profiles from
 anywhere. The predictions depend on lambda in the neighbourhood of the root
 rather than on the fit's parameters, which is also why the parameters can differ
@@ -1966,7 +1978,7 @@ turned a 12-minute crash into an immediate refusal.
 
 ### 38. The reachable frontier, computed rather than discovered
 
-`analysis/feasible.py` applies the two measured cost laws -- peak elements from
+`analysis/feasible.py` applies the two measured cost relations -- peak elements from
 FINDINGS 23 and pair operations per trial -- to say which cells are runnable
 before any are queued. Pair-ops throughput calibrates to 3.79e6 per second per
 core across four dst runs, with a 1.6x spread. Element cost carries a 3x safety
@@ -2226,7 +2238,7 @@ correlation that this explains is itself one 3.3-SE result at one cell.
 
 ### 43. The per-level loss is a distribution quantile, with no fitted parameter
 
-Reading the exponent as a variance axis closes the per-level loss law.
+Reading the exponent as a variance axis closes the per-level loss relation.
 
 **The chosen bucket's occupancy is a size-biased binomial.** `collimate` draws
 the bucket size-weighted, `P(bucket k) = |k| / m^arity`, so the occupancy of the
@@ -2266,13 +2278,13 @@ indistinguishable at every exponent from t=2 to 8: mean 64.94 against 64.91, sd
 probabilities agreeing at every threshold. The difference between the rules is
 not in this module.
 
-**NOT established: the composition across levels.** Summing this law over a
+**NOT established: the composition across levels.** Summing this relation over a
 schedule over-predicts the measured total loss by about 1.7x (4.81 against 2.842
-at n=40 b=64 L=10). The per-level law is validated against per-level
+at n=40 b=64 L=10). The per-level relation is validated against per-level
 measurement; chaining it is not. The likely cause is that the composition
 propagates a reduced survivor count forward while the real schedule caps back at
 the budget and recovers, which is the alternation FINDINGS 40 measures and this
-chaining does not reproduce. Until that is resolved, use the law per level and
+chaining does not reproduce. Until that is resolved, use the relation per level and
 the measured profile for totals.
 
 Scope: the distribution check is at one (P, t); the exponent sweep is at
@@ -2280,10 +2292,10 @@ P=4096, mask, arity 2; `z` is resampled from one cell's occupancy. The size-bias
 binomial should follow at any (P, t) from how `collimate` draws, but it is
 verified at one.
 
-### 44. The quantile law composes only behind a parity gate, and the gate
+### 44. The quantile relation composes only behind a parity gate, and the gate
 ### reproduces the envelope, not the positioning
 
-FINDINGS 43 closed the per-level loss law with no fitted parameter. Summing it
+FINDINGS 43 closed the per-level loss relation with no fitted parameter. Summing it
 over a schedule does not work, and the failure is structural rather than a
 calibration offset.
 
@@ -2316,7 +2328,7 @@ Fit set is six cells at budget 64; held out is four cells at budgets 256 and
 1024, with no refit. `DUTY = 0.1267`, consistent with the measured off-beat
 losses of 0.10 to 0.23.
 
-**Lambda wins in range and loses out of it.** This is the first loss law that
+**Lambda wins in range and loses out of it.** This is the first loss relation that
 extrapolates across the reserve: 0.332 against 1.341, with half the parameters.
 Lambda's held-out column is not even a clean holdout, since it draws its offset
 from `LAM_BY_LOG2B`, measured at each of those budgets, and it still

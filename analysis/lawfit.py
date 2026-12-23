@@ -20,12 +20,13 @@ for n, pts in data.items():
     best = min(((max(L + a*math.log2(b) for L, b in pts)
                  - min(L + a*math.log2(b) for L, b in pts)), a)
                for a in [i/200 for i in range(0, 1200)])
-    # capacity law: (L - log2(log2 b)) * log2(b), should equal ~n if structural
+    # capacity closed form: (L - log2(log2 b)) * log2(b);
+    # should equal ~n if structural
     cap = [(L - math.log2(math.log2(b))) * math.log2(b) for L, b in pts]
     print(f"  {n:>4}{max(v1)-min(v1):>10.3f}{max(v2)-min(v2):>10.3f}"
           f"{best[1]:>12.2f}{best[0]:>14.3f}{max(cap)-min(cap):>11.3f}")
 
-print("\ncapacity-law values vs n (want: each row near its own n)\n")
+print("\ncapacity closed-form values vs n (want: each row near its own n)\n")
 for n, pts in data.items():
     cap = [(L - math.log2(math.log2(b))) * math.log2(b) for L, b in pts]
     print(f"  n={n}: " + "  ".join(f"{c:.1f}" for c in cap) + f"   (n = {n})")

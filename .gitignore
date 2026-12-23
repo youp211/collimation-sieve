@@ -6,4 +6,7 @@ __pycache__/
 .DS_Store
 # run records are evidence, not regenerable output
 !results/*.csv
-.DS_Store
+# the release package's cited evidence, same reason: writeups/release/ footnotes
+# every figure to one of these, so they are the sources, not build output
+!data/*.csv
+!data/*.log

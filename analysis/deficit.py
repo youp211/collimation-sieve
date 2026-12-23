@@ -27,7 +27,7 @@ we are actually entitled to: not demonstrated above this level.
 
   python3 deficit.py --n 36 --levels 12 --budget 18 --seeds 32
 """
-import argparse, math, os, sys, time
+import argparse, os, sys, time
 from collections import Counter
 from multiprocessing import Pool, cpu_count
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -37,11 +37,27 @@ from sieve_modes import trial
 ACCEL = 2.9   # extra decay per step toward 0, beyond the innermost ratio
 
 def one(a):
+    """One trial's sum(t), packed for Pool.map.
+
+    The large seed base keeps this run's seeds disjoint from the other
+    sweeps', so no cell reuses another's trials.
+    """
     n, b, L, s = a
     return trial(("mask", "deferred", 2, n, b, L, 14_000_000+s))["sum_t"]
 
 def estimate(counts, seeds):
-    """-> (p0, lo, r_inner, note) or (None, lo, None, why)"""
+    """-> (p0, lo, r_inner, note) or (None, lo, None, why)
+
+    `counts` maps the deficit d = n - sum(t) to how many trials landed on
+    it. Four cases in order: no data; the deficit 0 was observed, so the
+    rate needs no model at all; the smallest observed deficit is above 1,
+    which is refused per the calibration record above; otherwise
+    extrapolate one step inward from the innermost ratio.
+
+    Note the scope of the refusal: it reads the observed deficits only.
+    It does not consult the capacity closed form, so a cell whose depth
+    cannot clear n is not refused here on that ground.
+    """
     ks = sorted(k for k in counts if counts[k] > 0)
     if not ks: return None, None, None, "no data"
     lo = ks[0]
@@ -55,12 +71,22 @@ def estimate(counts, seeds):
                 f"three bound below, or spend the compute.")
     if counts.get(lo+1, 0) == 0:
         return None, lo, None, f"no count at d={lo+1}; cannot gauge the decay"
+    # The decay toward 0 is steeper than the innermost observed ratio, so
+    # ACCEL steepens it. Both are empirical: the result is an order of
+    # magnitude, which is why the caller prints it as one.
     r = counts[lo+1]/counts[lo]
     if r <= 0: return None, lo, r, "degenerate ratio"
     p0 = (counts[lo]/seeds) / ((r*ACCEL) ** lo)
     return p0, lo, r, f"extrapolated {lo} step(s) inward"
 
 def main():
+    """Command line: run the seeds, tabulate the deficit tail, then report
+    either the observed rate or the bound the refusal falls back to.
+
+    Returns 0 only when the cell solved directly; any extrapolation or
+    bound returns 1, so a caller cannot mistake either for a measured
+    rate.
+    """
     ap = argparse.ArgumentParser()
     ap.add_argument("--n", type=int, required=True)
     ap.add_argument("--levels", type=int, required=True)

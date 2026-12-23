@@ -28,7 +28,7 @@ same-mode distances spanning 0.0003 to 0.0051. The threshold was the defect.
 
   python3 disttest.py --seeds 9000
 """
-import argparse, math, os, random, sys
+import argparse, math, os, sys
 from collections import Counter
 from multiprocessing import Pool, cpu_count
 HERE = os.path.dirname(os.path.abspath(__file__))

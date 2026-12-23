@@ -143,7 +143,7 @@ parameters, rather than a command block to paste.**
 
 ## Prediction: no sampling at all
 
-Two tools compute from measured laws instead of drawing samples.
+Two tools compute from measured relations instead of drawing samples.
 
 `analysis/predict.py` (111 lines) implements the depth predictor. Every constant
 is labelled with where it was measured and how to re-measure it, and a
@@ -152,7 +152,7 @@ project's main result lived only in prose and throwaway scripts until it was
 written down as code — nothing could re-run it.
 
 `analysis/feasible.py` (100 lines) answers which cells are runnable before any
-are queued, applying the peak-memory law and a pair-operations cost model
+are queued, applying the peak-memory closed form and a pair-operations cost model
 calibrated against four timed runs. It exists because a profile was queued
 needing 67 GiB against 64 GB of RAM — an OOM the project's own memory formula
 predicts exactly, with the formula sitting unread in its own FINDINGS

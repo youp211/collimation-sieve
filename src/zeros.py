@@ -4,11 +4,17 @@
 (2) Is the budget axis itself confounded? Budget sets BOTH capacity AND the
     warm-up length before lists saturate. If warm-up moves with budget, the
     axis is not measuring one thing and any curve along it inherits that."""
-import math, random, sys
+import math, random
 from multiprocessing import Pool, cpu_count
 
 def collimate(v1, v2, M, budget, rng, t):
+    """Mask collimation of two vectors, clearing t bits.
+
+    Returns (survivors, new_M). Same rule as src/deferred.py; duplicated here
+    so this probe runs standalone.
+    """
     product = len(v1)*len(v2)
+    # Growth phase: the tensor still fits the budget, so keep every sum.
     if t == 0 and product <= budget:
         return [(a+b) % M for a in v1 for b in v2], M
     mask = (1 << t) - 1
@@ -24,6 +30,10 @@ def collimate(v1, v2, M, budget, rng, t):
     return surv, M >> t
 
 def level_t(pool, M, budget, carry, mode):
+    """Bits this level clears, under the greedy or deferred carry policy.
+
+    Returns (t, carry), read from the level-wide minimum vector length.
+    """
     m = min(len(v) for v in pool); product = m*m
     if product <= budget: return 0, carry
     want = math.log2(product/budget); total = want + carry
@@ -34,6 +44,14 @@ def level_t(pool, M, budget, carry, mode):
     return t, total - t
 
 def trial(a):
+    """One run. Returns (mode, budget, solved, bits cleared, warm-up levels).
+
+    `sum(ts)` is returned rather than only `solved` so that the maximum over
+    seeds can be compared against n: if even the best trajectory clears fewer
+    than n bits, the zeros at that cell are structural and not merely rare,
+    which is question (1) above. `warm` answers question (2) -- whether the
+    warm-up length moves with the budget, which would confound the axis.
+    """
     mode, n, budget, levels, seed = a
     rng = random.Random(seed)
     M, carry, ts, warm = 1 << n, 0.0, [], 0

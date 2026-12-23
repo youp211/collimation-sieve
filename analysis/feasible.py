@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
 """What can actually be run, given RAM and a time budget.
 
-The project has two measured cost laws. Peak live elements is
+The project has two measured cost relations. Peak live elements is
 `max over j of 2^(L-j) * min(2^(2^j), budget)` (FINDINGS 23, exact in 15 of 18
 cells). Work per trial is the sum over levels of pool size times vector length
 squared, which is the pair count collimation actually performs.
 
 Together they say in advance which cells are reachable. CHANGELOG 37 records a
-run queued at 67 GiB against 64 GB of RAM, an OOM the first law predicts
-exactly, so the point of this script is to apply the laws before spending the
+run queued at 67 GiB against 64 GB of RAM, an OOM the first relation predicts
+exactly, so the point of this script is to apply the relations before
+spending the
 compute rather than after.
 
   python3 feasible.py --ram 64 --hours 12 --procs 27
@@ -38,12 +39,24 @@ CALIB = [(80, 18, 64, 27, 0.8), (36, 9, 256, 28, 300/17.0),
 
 
 def shape(L, budget, arity=2):
-    """(peak live elements, pair operations) for one trial."""
+    """(peak live elements, pair operations) for one trial.
+
+    Walks the schedule from the leaves inward, because both costs are a
+    maximum and a sum over levels rather than functions of L alone. The
+    peak is for the EAGER evaluator, which holds a whole level at once; an
+    evaluator that regenerates nodes instead peaks far lower, and this
+    script does not model that case.
+    """
     peak = 0
     ops = 0
     npool, m = arity ** L, 2
     while npool > 1:
+        # Work is the pair count collimation performs: one join per group
+        # of `arity` pools, each costing m^arity pair operations.
         ops += (npool // arity) * (m ** arity)
+        # Memory is a whole level held at once -- pool count times vector
+        # length. Early levels are wide and short, later ones narrow and
+        # at the cap, so the peak falls mid-run rather than at either end.
         live = npool * m
         peak = max(peak, live)
         prod = m ** arity
@@ -53,6 +66,12 @@ def shape(L, budget, arity=2):
 
 
 def calibrate():
+    """Pair operations per second per core, from the measured runs.
+
+    Returns (mean, per-run rates). The caller prints the spread next to
+    the mean, because it is wide enough that one figure alone would read
+    as more precise than the measurement is.
+    """
     rates = []
     for n, L, b, procs, tps in CALIB:
         _, ops = shape(L, b)
@@ -61,6 +80,7 @@ def calibrate():
 
 
 def main():
+    """Command line: the largest n each budget reaches, and what stops it."""
     ap = argparse.ArgumentParser()
     ap.add_argument("--ram", type=float, default=64, help="GB available")
     ap.add_argument("--hours", type=float, default=12)
@@ -85,12 +105,20 @@ def main():
         lg = math.log2(b)
         best = None
         for n in range(16, 4097, 2):
+            # Walk n upward until one of the two resources runs out; the
+            # last n to survive both is this budget's reachable frontier.
+            # Depth comes from the capacity relation less the per-level
+            # loss, plus the constant level offset.
             L = int(math.ceil(n / max(lg - a.lam, 0.1))) + 3
             peak, ops = shape(L, b)
+            # The safety factor is doing real work here -- the module
+            # docstring records why the byte figure is a lower bound.
             per = peak * BYTES_PER_ELEM * SAFETY
             fit = max(1, int(ram_b / per))
             if per > ram_b:
                 lim = "memory"; break
+            # Processes are bounded by whichever is smaller: cores, or how
+            # many trials fit in RAM at once.
             secs = ops * a.seeds / (min(fit, a.procs) * ops_rate)
             if secs > a.hours * 3600:
                 lim = "time"; break

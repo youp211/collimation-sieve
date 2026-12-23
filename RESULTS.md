@@ -5,14 +5,24 @@ signed, timestamped tags in `timestamps/` are the record.
 
 ## Scope, stated first because it governs everything below
 
-This simulator is **not** the collimation sieve. It scales `2^(n/4)`, which is
-exponential in `n`; the real sieve runs in `exp(O(sqrt(log N)))` time and
-queries, i.e. `2^O(sqrt(n))`. The two disagree at every n measured --
-2^2.1 apart at n=16, 2^9.2 at n=80, 2^35 at n=257 -- so they are not the same
-cost function seen at different scales. In log space every curve here is a line
-of slope 0.25, where the sieve's slope decays toward zero. This is a member of
-the brute-force and kangaroo family, with a better constant than either, and not
-of the sieve family.
+This simulator is **not** the collimation sieve. At a fixed budget it scales
+`2^(n/log2(budget))`, which is exponential in `n`; the real sieve runs in
+`exp(O(sqrt(log N)))` time and queries, i.e. `2^O(sqrt(n))`. The `2^(n/4)` this
+document quoted until entry 56 is the budget-18 row of that relation, not a
+property of the construction. At that budget the two disagree at every n
+measured -- 2^2.1 apart at n=16, 2^9.2 at n=80, 2^35 at n=257 -- so they are
+not the same cost function seen at different scales. In log space every curve
+here is a line because every curve here was measured at a fixed budget, and its
+slope is `1/log2(budget)`, where the sieve's slope decays toward zero.
+
+Grown instead as `budget = 2^sqrt(n)`, the same construction traces a
+`2^O(sqrt(n))` time-memory curve. That curve is shared with Wagner-type
+classical k-tree algorithms and the collimation rule itself does not move it,
+so it is evidence of a budget-capped combination tree and of nothing more
+specific. The cost function alone therefore neither places this construction in
+the sieve family nor excludes it: the earlier "member of the brute-force and
+kangaroo family, and not of the sieve family" was overstated in both
+directions. The gate that would settle it is under On naming.
 
 **No result below is evidence about CSIDH, isogeny group actions, or any
 deployed cryptosystem.** They are exact statements about a well-defined object
@@ -40,9 +50,12 @@ is a result about a construction made here.
 
 **2. Closed form for the schedule's slack.**
 
-    spare = (c - n) mod log2(budget),    c = 2^p - log2(budget) mod log2(budget)
+    spare = (c - n) mod log2(budget),    c = (p - log2(budget)) mod log2(budget)
 
-where `2^p` is the first squared vector length exceeding the budget. Verified at
+where `p` is the exponent of the first squared vector length exceeding the
+budget, i.e. the least power of two strictly greater than `log2(budget)`. The
+`2^p` written here until entry 56 was a transcription error for `p`: it read as
+256 - 6 at budget 64, where the value this verifies is 8 - 6 = 2. Verified at
 every integer n from 12 to 160 at budgets 16, 32, 64, 128, 256 and 512. `c` is
 derived, not fitted. Spare is bounded by `log2(budget) - 1` at every budget while
 productive levels grow like `n/log2(budget)`.
@@ -63,7 +76,7 @@ informative there. This is capacity arithmetic and it is cheap to check, which
 makes it cheap to forget: the frontier run at n=136 budget 1024 L=16 has capacity
 126 against n=136 and was queued for 200 seeds and 11 hours anyway (CHANGELOG 40).
 
-## Measured laws, one fitted parameter or fewer
+## Measured relations, one fitted parameter or fewer
 
 **5. Per-level loss is logarithmic in depth, as an average.**
 `lambda(p) = 0.321*ln(p) - 0.328`, fitted over nine depths, SSE 6.3x lower than a
@@ -128,16 +141,35 @@ twelve were knob-handling errors rather than wrong science. See README.
 
 ## On naming
 
-These are stated as an identity, closed forms, measured laws and a method,
+These are stated as an identity, closed forms, measured relations and a method,
 because that is what each one is. None is named after anyone, and none is called
-a law of the collimation sieve, because the object measured is demonstrably not
-the collimation sieve -- see Scope.
+a law: a law is conferred by a field, not claimed by its author, and the object
+measured is demonstrably not the collimation sieve -- see Scope.
 
-The gate that changes this is specific: reproduce Peikert's published CSIDH-512
-figures, around 2^15.7 queries at 2^40 QRACM at depth 8 (eprint 2019/725). At
-that point the model is the sieve, every result above becomes a statement about
-the real algorithm, and naming is a question worth asking. Before it, a name
-would attach to the wrong object and would have to be withdrawn.
+The gate that changes this is specific, and it is not the headline CSIDH-512
+number. Figure 1 of eprint 2019/725 -- around 2^15.7 queries at 2^40 QRACM at
+depth 8 -- is an extrapolation from Peikert's cost model, not a simulation. Its
+arithmetic follows from the paper's own stated relations and reproduces with no
+simulator at all, so reproducing it establishes nothing about this model.
+
+The gate is agreement with the rows Peikert actually simulated, Figures 2 and 3,
+at their published parameters: measured query counts within the 2^0.3 tolerance
+he states, with the regularity and discard fractions also reproduced, at the
+rows listed under Validation targets in `notes/peikert-2019-725.md`. Reaching
+them requires what this model does not have: collimation on a high-bit interval
+with an explicit range size S, the arity parameter r, both regularization modes,
+the discard fraction, and a query count taken against a real group order rather
+than L_min. The interval rule on its own is not enough, since it leaves L_min
+unchanged. The schedule is not ours either: Peikert fixes the interval sizes in
+advance, by the schedule of Section 3.3.2, adapting only the length requested of
+each recursive call and discarding short returns, where `level_t` here reads a
+realised minimum across a whole level. At that point the model is the sieve,
+every result above becomes a statement about the real algorithm, and naming is a
+question worth asking. Before it, a name would attach to the wrong object and
+would have to be withdrawn.
+
+Passing it would still say nothing about quantum resource cost. A simulator
+bounds the classical structure of the attack and nothing more.
 
 Independent rediscovery is recorded where it happened: the depth relation
 `d ~ log_L(N/S0)/(r-1)` was derived here before 2019/725 was read, which the

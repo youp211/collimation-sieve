@@ -20,7 +20,6 @@ only arity the earlier code could express.
 SCOPE: still a simulator. See notes/peikert-2019-725.md for what that bounds.
 """
 import math, random
-from multiprocessing import Pool, cpu_count
 
 def collimate(vs, M, budget, rng, t, mode, stats=None):
     if mode == "mask_fast":
@@ -42,6 +41,9 @@ def collimate(vs, M, budget, rng, t, mode, stats=None):
     rng.choices and rng.sample draw exactly as before. The golden benchmark
     verifies that.
     """
+    # Growth phase first: while the tensor still fits the budget every sum
+    # is kept and the modulus is untouched. These are the levels that clear
+    # no bits while the vector length squares.
     product = 1
     for v in vs: product *= len(v)
     Mm = M - 1
@@ -54,6 +56,10 @@ def collimate(vs, M, budget, rng, t, mode, stats=None):
             stats["buckets"] = 0; stats["chosen"] = 0
         return acc, M
 
+    # The two collimation rules differ only in the bucket key: the low t bits
+    # for mask, the quotient by S = M >> t (the high bits) for interval. Both
+    # consume the same t and leave about product/2^t survivors, so a
+    # comparison between them isolates the rule and nothing else.
     if mode == "mask":
         sel, newM = (1 << t) - 1, M >> t
         shift = 0
@@ -64,6 +70,8 @@ def collimate(vs, M, budget, rng, t, mode, stats=None):
     else:
         raise ValueError(f"unknown mode {mode!r}")
 
+    # Bucket every sum by that key. One bucket becomes the next level's
+    # vector, so this is where the level's memory peak is reached.
     buckets = {}
     if len(vs) == 2:                      # fused: no intermediate tensor
         v1, v2 = vs
@@ -100,6 +108,9 @@ def collimate(vs, M, budget, rng, t, mode, stats=None):
                 if lst is None: buckets[k] = [s]
                 else: lst.append(s)
 
+    # Size-weighted draw: a bucket is chosen with the probability equal to
+    # the share of the product it holds, which is what an algorithm meeting
+    # one collision at random would do.
     keys = list(buckets)
     chosen = rng.choices(keys, weights=[len(buckets[k]) for k in keys])[0]
     if mode == "mask":
@@ -114,6 +125,7 @@ def collimate(vs, M, budget, rng, t, mode, stats=None):
 
     if stats is not None:
         stats["buckets"] = len(keys); stats["chosen"] = len(buckets[chosen])
+    # The budget is the memory bound, so no level ever carries more than it.
     if len(surv) > budget:
         surv = rng.sample(surv, budget)
     return surv, newM
@@ -160,9 +172,15 @@ def collimate_fast(v1, v2, M, budget, rng, t, stats=None):
         return acc, M
 
     mask = (1 << t) - 1
+    # Step 1: choose the bucket before building anything, by drawing one
+    # uniform element of the m^2 product and taking its key. Same
+    # size-weighted distribution as collimate()'s rng.choices, but no dict of
+    # all 2^t buckets is ever allocated.
     i = rng.randrange(product)
     k = ((v1[i // m2] + v2[i % m2]) & Mm) & mask
 
+    # Step 2: test membership on the low t bits alone, so the full n-bit sum
+    # is computed only for the elements that actually survive.
     bl = [b & mask for b in v2]
     surv = []
     ap = surv.append
@@ -195,7 +213,32 @@ ADAPTIVE_THETA = 0   # strength dial for carry_mode="adaptive". Higher = more
 
 
 def level_t(pool, M, budget, carry, carry_mode, arity):
-    """Bits to clear this level, decided once for the whole pool."""
+    """Bits to clear this level, decided once for the whole pool.
+
+    Returns (t, carry). The count is taken from the level-wide realised
+    minimum vector length rather than from each node, which is a divergence
+    from the published algorithm: the record keeps it on the
+    faithfulness-gap list rather than defending it as mechanism.
+
+    `carry` is the unspent fraction of a bit handed to the next level. The
+    branches below are the carry policies, in the order they were added, and
+    they differ only in WHEN that fraction is spent:
+
+      greedy    spend as soon as the accumulated fraction exceeds 1.
+      deferred  spend only if the survivors would still fill the budget,
+                otherwise bank it.
+      adaptive  spend unless an optimistic count of the bits the remaining
+                levels could deliver already covers the bits left.
+      gradient  as adaptive, but charge each remaining level the measured
+                per-level loss instead of assuming none.
+      observed  as gradient, with that charge computed from the pool size
+                the scheduler already reads.
+      absorb    couple spending to the loss just taken rather than to a
+                slack threshold.
+
+    Only greedy and deferred are exercised by the regression gates; the rest
+    are the policy experiments the findings report on.
+    """
     m = min(len(v) for v in pool)
     product = m ** arity
     if product <= budget:
@@ -299,11 +342,24 @@ def level_t(pool, M, budget, carry, carry_mode, arity):
     return t, total - t
 
 def trial(args):
-    """(mode, carry_mode, arity, n, budget, levels, seed) -> result dict."""
+    """(mode, carry_mode, arity, n, budget, levels, seed) -> result dict.
+
+    One run: build arity**levels leaf vectors, then collimate level by level
+    until a single vector is left or the modulus reaches 1.
+
+    `solved` is M == 1, i.e. the schedule cleared all n bits. Leaves are
+    [0, random] and nothing is checked against a planted value, so a result
+    from this function is a statement about schedule reach and not about
+    recovering anything. `sum_t` is the bits actually cleared and `ts` the
+    per-level schedule, which is what the capacity closed form is checked
+    against.
+    """
     mode, carry_mode, arity, n, budget, levels, seed = args
     rng = random.Random(seed)
     M, carry, ts = 1 << n, 0.0, []
     pool = [[0, rng.randrange(M)] for _ in range(arity ** levels)]
+    # One pass per level: fix t for the whole level, combine every group of
+    # `arity` vectors, and the pool shrinks by that factor.
     while len(pool) > 1 and M > 1:
         t, carry = level_t(pool, M, budget, carry, carry_mode, arity)
         ts.append(t)

@@ -1,0 +1,51 @@
+Per-level logs from the frontier runs, budget 2^17, depth 16, seed 20261223.
+Columns: level, vectors at that level, vector length, realised live elements,
+t (bits collimated at that level), log2M (bits still to resolve), elapsed s.
+
+Reading note: the loss-free schedule here is t=15 at level 4 then 17 at levels
+5..15, which is exactly capacity 202. Levels 0-3 give t=0 while the vectors grow
+to full length. So level 4's t=15 is the RAMP, not a shortfall: t at a level is
+2*log2(length) - 17, and 2*16-17 = 15 there. Level 15's t=15 is the CLAMP: only
+15 bits remained. The real shortfalls at n=198 are levels 5 and 13 at t=16, one
+bit short each because the realised length was a few dozen elements under 2^17.
+Measured loss therefore exactly 2 bits, against 1.61 predicted, with spare 4.
+
+Note also live_elems at level 4: 268,182,645 against a modelled 268,435,456.
+That gap IS the loss, visible directly, which is what the logging was added for.
+
+# n=198 budget=131072 levels=16 seed=20261223 carry=greedy
+ lev   vectors   length   live_elems    t  log2M  elapsed_s
+   0     32768        4      131,072    0    198        0.0
+   1     16384       16      262,144    0    198        0.1
+   2      8192      256    2,097,152    0    198        0.2
+   3      4096    65536  268,435,456    0    198       17.9
+   4      2048   130948  268,182,645   15    183     2417.9
+   5      1024   131072  134,217,728   16    167     5221.0
+   6       512   130928   67,035,559   17    150     6476.6
+   7       256   130726   33,465,960   17    133     6681.9
+   8       128   130310   16,679,780   17    116     6730.0
+   9        64   129569    8,292,467   17     99     6742.9
+  10        32   128108    4,099,473   17     82     6747.0
+  11        16   125175    2,002,804   17     65     6748.6
+  12         8   119776      958,208   17     48     6749.2
+  13         4   131072      524,288   16     32     6749.6
+  14         2   130731      261,463   17     15     6749.8
+  15         1   131072      131,072   15      0     6750.0
+# finished: solved=1 sum_t=198 levels=16 elapsed_s=6750.0
+
+# n=200 budget=131072 levels=16 seed=20261223 carry=greedy
+# ABANDONED RUN, NOT A RESULT. Killed on Mason's instruction ("Kill it now")
+# 2026-12-23 05:01 UTC at 2,933 s of an expected ~6,750, inside level 5 of 16.
+# It produced no verdict: solved is neither 0 nor 1 for this cell at n=200, and
+# nothing here counts for or against the rule. Do not read the missing levels
+# as a failure.
+# The ramp through level 4 is identical to n=198 (t=15, same live_elems), so the
+# run was on track. It cannot be resumed part-way: restarting means the full
+# ~112 minutes again. Capacity 202, spare 2, so it solves iff the loss is <= 2,
+# and at n=198 the loss was exactly 2 with 2 bits of spare left unused.
+ lev   vectors   length   live_elems    t  log2M  elapsed_s
+   0     32768        4      131,072    0    200        0.0
+   1     16384       16      262,144    0    200        0.1
+   2      8192      256    2,097,152    0    200        0.3
+   3      4096    65536  268,435,456    0    200       20.1
+   4      2048   130948  268,182,645   15    185     2419.4

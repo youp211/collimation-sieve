@@ -3,10 +3,15 @@ Hypothesis: total bits cleared is a STEP function of budget, because
   bits ~= L_saturated * log2(budget), and the carry only converts the
   fractional part into a whole extra bit at discrete budgets.
 Record the bit schedule per trial, not just whether it solved."""
-import math, random, sys
+import math, random
 from multiprocessing import Pool, cpu_count
 
 def level_t(pool, M, budget, carry):
+    """Bits this level clears, from the level-wide minimum vector length.
+
+    Returns (t, carry). Greedy carry only -- this probe predates the policy
+    flag, so the carried fraction is spent as soon as it exceeds 1.
+    """
     m = min(len(v) for v in pool); product = m*m
     if product <= budget: return 0, carry
     total = math.log2(product/budget) + carry
@@ -14,7 +19,13 @@ def level_t(pool, M, budget, carry):
     return t, total - t
 
 def collimate(v1, v2, M, budget, rng, t):
+    """Mask collimation of two vectors, clearing t bits.
+
+    Returns (survivors, new_M): the sums agreeing on their low t bits,
+    relabelled into M >> t and cut back to the budget.
+    """
     product = len(v1)*len(v2)
+    # Growth phase: the tensor still fits, so keep every sum.
     if t == 0 and product <= budget:
         return [(a+b) % M for a in v1 for b in v2], M
     mask = (1 << t) - 1
@@ -30,6 +41,14 @@ def collimate(v1, v2, M, budget, rng, t):
     return surv, M >> t
 
 def trial(args):
+    """One run, returning the whole bit schedule, not only the outcome.
+
+    Returns (budget, solved, sum of the schedule, warm-up levels, schedule).
+    Recording `ts` is the point of this probe: the hypothesis is that total
+    bits cleared is a step function of budget, which only the schedule can
+    show. `warm` counts the leading levels that clear nothing while the
+    vectors are still shorter than the budget.
+    """
     n, budget, levels, seed = args
     rng = random.Random(seed)
     M, carry, ts = 1 << n, 0.0, []

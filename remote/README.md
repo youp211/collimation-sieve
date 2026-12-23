@@ -41,7 +41,7 @@ Measures loss per level INDEX rather than solve rates, writing
 `dst_loss.csv`. This settles whether lambda (mean loss per productive level)
 keeps growing with depth or saturates.
 
-It matters because the two give different scaling laws. Growing lambda makes
+It matters because the two give different scaling behaviour. Growing lambda makes
 total loss quadratic in depth, which puts a ceiling on n at fixed budget.
 Saturating lambda makes it linear, and there is no ceiling.
 

@@ -30,8 +30,9 @@ def collimate(v1, v2, M, budget, rng, carry, grow=True):
     total = want + carry                        # plus what earlier levels left over
     t = int(math.floor(total))
     carry = total - t                           # keep the remainder for next time
-    t = max(0, min(t, M.bit_length() - 1))
+    t = max(0, min(t, M.bit_length() - 1))      # cap at the bits M has left
 
+    # Bucket the sums by their low t bits; one bucket becomes the survivors.
     mask = (1 << t) - 1
     buckets = {}
     for a in v1:
@@ -39,6 +40,8 @@ def collimate(v1, v2, M, budget, rng, carry, grow=True):
             s = (a + b) % M
             buckets.setdefault(s & mask, []).append(s)
 
+    # Size-weighted draw, then relabel into the smaller modulus and cut the
+    # survivors back to the budget, which is the memory bound.
     keys = list(buckets)
     r = rng.choices(keys, weights=[len(buckets[k]) for k in keys])[0]
     surv = [(s - r) >> t for s in buckets[r]]
@@ -47,11 +50,21 @@ def collimate(v1, v2, M, budget, rng, carry, grow=True):
     return surv, M >> t, carry
 
 def run(n, budget, levels, seed, grow=True):
+    """One trial: 2^levels leaves collimated down to a single vector.
+
+    Returns solved / queries / bits_cleared. `queries` is the leaf count,
+    which is the number of oracle calls the real algorithm would make for
+    this schedule. `solved` means the modulus reached 1, i.e. the schedule
+    cleared all n bits.
+    """
     rng = random.Random(seed)
     M, carry = 1 << n, 0.0
     pool = [[0, rng.randrange(M)] for _ in range(1 << levels)]
     queries = len(pool)
     while len(pool) > 1 and M > 1:
+        # v2 takes the level's modulus and carry from the LAST pair, although
+        # pairs can end with different survivor counts and so different t.
+        # src/sweep3.py records why that is wrong and makes a level atomic.
         out, nM, nc = [], M, carry
         for i in range(0, len(pool) - 1, 2):
             v, nM, nc = collimate(pool[i], pool[i+1], M, budget, rng, carry, grow)

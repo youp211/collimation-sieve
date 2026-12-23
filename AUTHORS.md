@@ -56,9 +56,9 @@ Specific contributions that changed the work rather than merely approving it:
   his design, described in his own terms, before any of it was matched to the
   ruin-theory literature that has studied the same shape for a century. The
   matching added names and standard machinery; it did not supply the structure.
-- Read the exponent as a variance axis, which closed the per-level loss law:
+- Read the exponent as a variance axis, which closed the per-level loss relation:
   the loss is a quantile of the chosen bucket's occupancy, and both that
-  distribution and the tail depth it is read at are derivable, so the law has no
+  distribution and the tail depth it is read at are derivable, so the relation has no
   fitted parameter (FINDINGS 43). It replaced a two-constant fit over nine
   depths and explains the profile's shape as a consequence rather than a
   coincidence.
@@ -68,7 +68,7 @@ Specific contributions that changed the work rather than merely approving it:
   value valid inside one module consumed by another -- and it is why the oracle
   being unmodelled is a composition step rather than a gap.
 - "Test with factors of what you are": scaling a check down rather than running
-  it at size. It is what exposed that the loss law's domain is occupancy rather
+  it at size. It is what exposed that the loss relation's domain is occupancy rather
   than depth, and it ran in seconds where the full cells timed out.
 - Ran compute, and signed and timestamped every release.
 

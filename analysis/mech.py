@@ -4,7 +4,7 @@ outcome. Solving needs the cleared bits to sum to n across L levels, so if
 the mechanism is right, infeasibility must coincide exactly with
 max achievable sum(t) < n -- no statistics required.
 """
-import math, os, random, sys
+import os, random, sys
 from multiprocessing import Pool, cpu_count
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src"))
 from deferred import collimate, level_t

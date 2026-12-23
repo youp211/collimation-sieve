@@ -1,0 +1,11 @@
+cell,condition,solve,recover
+n46_b256_L9_sp2,baseline,0.96,0.515
+n46_b256_L9_sp2,fabricate_all,0.99,0.0
+n46_b256_L9_sp2,keep50_refill,1.0,0.0
+n46_b256_L9_sp2,keep25_refill,1.0,0.0
+n46_b256_L9_sp2,keep10_refill,1.0,0.0
+n42_b256_L9_sp6,baseline,1.0,0.545
+n42_b256_L9_sp6,fabricate_all,1.0,0.0
+n42_b256_L9_sp6,keep50_refill,1.0,0.0
+n42_b256_L9_sp6,keep25_refill,1.0,0.0
+n42_b256_L9_sp6,keep10_refill,1.0,0.0

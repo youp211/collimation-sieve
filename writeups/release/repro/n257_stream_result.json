@@ -1,0 +1,11 @@
+{
+  "n": 257,
+  "budget": 131072,
+  "L": 20,
+  "sum_t": 257,
+  "solved": 1,
+  "peak_elems": 1361067,
+  "peak_elems_MiB_model": 188.2,
+  "peak_rss_MiB": 129.4,
+  "wall_s": 4152.8
+}

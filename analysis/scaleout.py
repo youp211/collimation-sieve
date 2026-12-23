@@ -5,7 +5,7 @@ Arity 2, mask, deferred, budget 18 -- the cell the closed form was fitted on.
 For each n, check the ceiling at the predicted L and one below, so L_min is
 bracketed rather than searched. Prints each n as it finishes.
 """
-import math, os, sys, time
+import os, sys, time
 from multiprocessing import Pool, cpu_count
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "src"))

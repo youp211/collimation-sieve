@@ -35,7 +35,9 @@ from trace import run
 
 GOLDEN = os.path.join(HERE, "golden.json")
 
-# chosen to span the regimes, not to be exhaustive
+# Chosen to span the regimes, not to be exhaustive: a solving cell and a dead
+# one at the same n, both carry rules, a deeper cell, and arity 3 and 4 so a
+# change to the arity path cannot hide behind the arity-2 cells.
 CELLS = [
     ("n20_b16_L8_deferred",  dict(n=20, budget=16, levels=8, carry_mode="deferred", arity=2)),
     ("n20_b18_L8_greedy",    dict(n=20, budget=18, levels=8, carry_mode="greedy",   arity=2)),
@@ -44,9 +46,17 @@ CELLS = [
     ("n20_b18_L4_r3",        dict(n=20, budget=18, levels=4, carry_mode="deferred", arity=3)),
     ("n20_b18_L3_r4",        dict(n=20, budget=18, levels=3, carry_mode="deferred", arity=4)),
 ]
-SEED = 0
+SEED = 0   # one fixed seed: this pins a trace, it does not sample a rate.
 
 def collect():
+    """Walk every cell under both collimation rules and record its trace.
+
+    The recorded fields are the ones that move when the behaviour moves: `t`
+    and `carry` for the bit ledger, `minlen` for what the level actually
+    realised, `buckets` and `chosen` for the collimation step, `M_bits` for
+    the remaining modulus. Floats are rounded on the way in, because a trace
+    has to compare equal across machines and the last bits of a repr do not.
+    """
     out = {"python": platform.python_version(), "seed": SEED,
            "python_verified": [platform.python_version()], "cells": {}}
     for name, kw in CELLS:
@@ -91,6 +101,15 @@ def diff(old, new):
     return out
 
 def main():
+    """Compare against the recorded traces, or re-baseline on request.
+
+    Three outcomes, kept apart on purpose. Identical traces exit 0, and if the
+    interpreter has moved the run says so and keeps saying so until someone
+    records that interpreter deliberately. Any trace difference exits 1,
+    whether or not the interpreter moved. --accept-python refuses to run at
+    all while a trace difference stands, so the interpreter can never be used
+    to wave one through.
+    """
     ap = argparse.ArgumentParser()
     ap.add_argument("--record", action="store_true",
                     help="re-baseline the traces themselves")
