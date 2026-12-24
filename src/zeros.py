@@ -75,7 +75,7 @@ if __name__ == "__main__":
                 for m in ("greedy","deferred") for b in (13,14,15,16)
                 for s in range(blocks*per_block)]
         with Pool(cpu_count()) as p:
-            res = p.map(trial, jobs, chunksize=16)
+            res = p.map(trial, jobs, chunksize=1)
         agg = {}
         for mode, b, solved, st, warm in res:
             d = agg.setdefault((mode,b), {"s":0,"n":0,"max":0,"warm":0})
@@ -94,7 +94,7 @@ if __name__ == "__main__":
     print("(2) does warm-up length move with budget? (greedy, n=20)\n")
     jobs = [("greedy", 20, b, levels, s) for b in range(8, 33) for s in range(200)]
     with Pool(cpu_count()) as p:
-        res = p.map(trial, jobs, chunksize=16)
+        res = p.map(trial, jobs, chunksize=1)
     w = {}
     for _, b, _, _, warm in res:
         d = w.setdefault(b, [0,0]); d[0]+=warm; d[1]+=1

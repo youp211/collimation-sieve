@@ -46,17 +46,16 @@ DEEP_OFFSET = 500_000                 # deep seeds are base + DEEP_OFFSET + s, e
 def run(jobs, procs):
     """Fan a list of (variant, n, budget, levels, seed) jobs across workers.
 
-    chunksize=32 is the value CHANGELOG 53 identifies as the defect, not a
-    guard against it: Pool.map hands a whole chunk to one worker, so a batch
-    of 32 or fewer runs on one core while the rest idle. That entry fixed the
-    three call sites in remote/ and did not reach this one. Nothing measured
-    moves -- every task is seeded from its own arguments and Pool.map returns
-    in input order -- so this is wall time only, and it is left as it is
-    because changing it is outside a pass that is meant to be behaviourally
-    inert.
+    One seed per task. Pool.map hands a whole chunk to one worker, so the
+    chunksize=32 this call used to pass ran any batch of 32 or fewer on one
+    core while the rest idled -- the CHANGELOG 53 defect, which that entry
+    fixed in remote/ only and entry 57 counted here among twenty-two. Entry
+    58 fixed it. Nothing measured moves: every task is seeded from its own
+    arguments and Pool.map returns in input order whatever the chunksize, so
+    the parameter reaches wall time and nothing else.
     """
     with Pool(procs) as p:
-        return p.map(trial, jobs, chunksize=32)
+        return p.map(trial, jobs, chunksize=1)
 
 def tally(rows):
     """Collapse per-trial rows into (solves, trials) per cell.

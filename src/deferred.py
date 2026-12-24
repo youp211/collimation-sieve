@@ -93,7 +93,7 @@ if __name__ == "__main__":
     jobs = [(m, n, b, levels, s) for m in ("greedy","deferred")
             for b in budgets for s in range(seeds)]
     with Pool(cpu_count()) as p:
-        res = p.map(trial, jobs, chunksize=16)
+        res = p.map(trial, jobs, chunksize=1)
     agg = {}
     for mode, b, solved, var in res:
         d = agg.setdefault((mode,b), [0,0,0.0])

@@ -20,7 +20,7 @@ if __name__ == "__main__":
             for n in NS for b in BUDGETS for L in LS for s in range(SEEDS)]
     print(f"{len(jobs)} trials on {cpu_count()} cores", flush=True)
     with Pool(cpu_count()) as p:
-        res = p.map(trial, jobs, chunksize=16)
+        res = p.map(trial, jobs, chunksize=1)
 
     tv = {}
     for mode, n, b, L, st, pos in res:

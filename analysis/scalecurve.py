@@ -53,7 +53,7 @@ def main():
         while L <= -(-n // TPL) + 8:
             with Pool(cpu_count()) as p:
                 vals = p.map(ceiling, [(n, L, s) for s in range(a.seeds)],
-                             chunksize=2)
+                             chunksize=1)
             c = max(vals)
             print(f"{n:>4}{L:>4}{c:>9}{n:>6}{'':>7}{time.time()-t0:>8.1f}",
                   flush=True)

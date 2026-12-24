@@ -70,7 +70,7 @@ if __name__ == "__main__":
     budgets = list(range(8, 25))
     jobs = [(n, b, levels, s) for b in budgets for s in range(seeds)]
     with Pool(cpu_count()) as p:
-        res = p.map(trial, jobs, chunksize=16)
+        res = p.map(trial, jobs, chunksize=1)
     agg = {}
     for b, solved, bits, warm, ts in res:
         d = agg.setdefault(b, {"s":0,"n":0,"bits":0,"warm":0,"sched":{}})

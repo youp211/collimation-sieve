@@ -34,7 +34,7 @@ def main():
     jobs = [(m, cm, 2, n, b, L, 80_000 + s)
             for (n, b, L) in cells for m in ("mask", "interval")
             for cm in ("greedy", "deferred") for s in range(a.seeds)]
-    with Pool(procs) as p: res = p.map(trial, jobs, chunksize=16)
+    with Pool(procs) as p: res = p.map(trial, jobs, chunksize=1)
     agg = defaultdict(lambda: [0, 0, 0])
     for r in res:
         k = (r["n"], r["budget"], r["levels"], r["carry_mode"], r["mode"])

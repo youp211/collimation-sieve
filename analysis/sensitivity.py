@@ -37,7 +37,7 @@ def measure(n, b, L, seeds, procs, base=200_000_000):
     t0 = time.time()
     with Pool(procs) as p:
         res = p.map(job, [(n, b, L, base + s) for s in range(seeds)],
-                    chunksize=64)
+                    chunksize=1)
     solves = sum(x[0] for x in res)
     best = max(x[1] for x in res)
     return solves, best, time.time() - t0

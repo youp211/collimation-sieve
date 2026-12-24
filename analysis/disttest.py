@@ -124,7 +124,7 @@ def main():
                                        ("w", "mask_fast", 83_000_000, True)):
             jobs = [(mode, n, b, L, base + s, wrong) for s in range(a.seeds)]
             with Pool(P) as p:
-                arms[key] = p.map(job, jobs, chunksize=48)
+                arms[key] = p.map(job, jobs, chunksize=1)
         ct = lambda k: Counter(t for x in arms[k] for t in x[2])
         rate = lambda k: sum(x[0] for x in arms[k]) / a.seeds
         p_claim  = chi2(ct("m"), ct("f"))[2]

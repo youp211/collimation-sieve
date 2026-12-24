@@ -48,7 +48,7 @@ if __name__ == "__main__":
                     for m in ("greedy", "deferred")
                     for b in (18, 22, 26) for s in range(SEEDS)]
             with Pool(cpu_count()) as p:
-                res = p.map(trial, jobs, chunksize=32)
+                res = p.map(trial, jobs, chunksize=1)
             agg = {}
             for mode, b, kk, solved, st, ts in res:
                 d = agg.setdefault((mode, b), {"n": 0, "s": 0, "mx": 0, "ex": None})

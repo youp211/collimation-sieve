@@ -199,7 +199,7 @@ def main():
         w = csv.DictWriter(f, fieldnames=FIELDS)
         if new: w.writeheader()
         with Pool(a.procs or cpu_count()) as pool:
-            for i, res in enumerate(pool.imap_unordered(trial, jobs, chunksize=8), 1):
+            for i, res in enumerate(pool.imap_unordered(trial, jobs, chunksize=1), 1):
                 if res: w.writerow(res)
                 if i % 500 == 0:
                     f.flush(); print(f"{i}/{len(jobs)}", flush=True)

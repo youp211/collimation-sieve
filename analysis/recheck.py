@@ -47,7 +47,7 @@ def main():
              for n in (20, 24) for b in (16, 18, 20, 22, 26) for L in (8, 9)
              for m in ("mask",) for cm in ("greedy", "deferred")
              for s in range(60)]
-    with Pool(P) as p: sc = p.map(trial, scout, chunksize=16)
+    with Pool(P) as p: sc = p.map(trial, scout, chunksize=1)
     rate = defaultdict(lambda: [0, 0])
     for r in sc:
         d = rate[(r["n"], r["budget"], r["levels"], r["carry_mode"])]
@@ -61,7 +61,7 @@ def main():
     jobs = [(m, cm, 2, n, b, L, 2_000_000+s) for (n, b, L, cm) in live
             for m in ("mask", "interval") for s in range(a.seeds)]
     print(f"\nQ1 re-measured: {len(jobs)} trials over the informative cells")
-    with Pool(P) as p: res = p.map(trial, jobs, chunksize=32)
+    with Pool(P) as p: res = p.map(trial, jobs, chunksize=1)
     agg = defaultdict(lambda: [0, 0])
     sched = defaultdict(set)
     for r in res:

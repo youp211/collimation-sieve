@@ -40,7 +40,7 @@ def main():
           f"({len(jobs)} trials)", flush=True)
 
     with Pool(a.procs) as p:
-        res = p.map(trial, jobs, chunksize=64)
+        res = p.map(trial, jobs, chunksize=1)
 
     os.makedirs(os.path.dirname(os.path.abspath(a.out)) or ".", exist_ok=True)
     with open(a.out, "w", newline="") as f:

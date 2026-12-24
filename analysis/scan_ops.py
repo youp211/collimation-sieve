@@ -27,7 +27,7 @@ if __name__ == "__main__":
     jobs = [(m, N, b, LEVELS, SCAN_BASE + s)
             for m in ("greedy", "deferred") for b in BUDGETS for s in range(SEEDS)]
     with Pool(cpu_count()) as p:
-        res = p.map(trial, jobs, chunksize=64)
+        res = p.map(trial, jobs, chunksize=1)
 
     with open(OUT, "w", newline="") as f:
         w = csv.writer(f)

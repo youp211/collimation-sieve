@@ -22,7 +22,7 @@ if __name__ == "__main__":
             for L in (pred(m, n, b) - 1, pred(m, n, b)) for s in range(SEEDS)]
     print(f"{len(jobs)} trials on {cpu_count()} cores", flush=True)
     with Pool(cpu_count()) as p:
-        res = p.map(trial, jobs, chunksize=8)
+        res = p.map(trial, jobs, chunksize=1)
     mx = {}
     for mode, n, b, L, st, pos in res:
         k = (mode, n, b, L)

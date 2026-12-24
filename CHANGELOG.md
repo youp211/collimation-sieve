@@ -1831,3 +1831,119 @@ evidence rather than regenerable output. `data/` now carries the same
 exception, for the same reason: `writeups/release/` footnotes every figure it
 states to a file in there, so without the exception the package would commit
 its claims and ignore its sources.
+
+## 58. The twenty-two `Pool.map` call sites entry 57 counted and left
+       (2026-12-24)
+
+Entry 53 diagnosed `Pool.map` handing each whole chunk to one worker and fixed
+`chunksize=1` at three call sites, all three of them in `remote/dst_cells.py`.
+Entry 57 parsed the tree and found twenty-two more still passing a value
+between 2 and 64 -- sixteen in `analysis/`, five in `src/`, one in `archive/`
+-- and left them where they were, on the ground that a pass whose warrant was
+that it could not move behaviour was the wrong pass in which to change
+twenty-two scheduling parameters. It called them the largest single item that
+commit left open. This entry closes it.
+
+**Fixed: `chunksize=1` at twenty-one of the twenty-two.** The twenty-second is
+`archive/querylaw.py:36`, under "Found, not fixed" below.
+
+Each site was checked on its own rather than swept, and the answer is the same
+at all of them for the reason entry 53 gave: the parameter exists to amortise
+per-task dispatch, and the task here is a whole trial. Per-task dispatch on
+this machine is 53 us, measured as 20,000 no-op tasks across 8 workers at
+`chunksize=1` (1.061 s) against the same at 64 (0.018 s). The cheapest trial in
+the tree is `querylaw.trial` at n=20 budget 13 L=8, 2.94 ms; `sieve_modes.trial`
+at budget 64 costs 38 ms at n=32 L=8, 112 ms at n=40 L=10 and 219 ms at n=56
+L=12; a frontier trial costs tens of minutes. So the work a chunk would
+amortise over sits between three and seven orders of magnitude above the
+dispatch it saves, and no site in the tree has a task small enough for a chunk
+to pay for itself.
+
+It does not even pay on the large fixed sweeps, which was the case for leaving
+them. `scan_ops.py`'s shape -- 4,800 jobs of the cheapest trial, 8 workers --
+runs in 1.37, 1.42, 1.38 s at `chunksize=1` against 1.47, 1.43, 1.46 s at 64.
+Chunking is 4% slower there, not faster: the master's dispatch overlaps the
+workers' compute, so the 53 us is not additive, while a chunk of 64 still
+quantises the tail of the batch.
+
+Where it bites hard is the sites whose batch size is set at the command line
+and can fall at or below the chunk: `disttest.py` at 48, `sensitivity.py` and
+`stage2.py` at 64, `modecmp.py` and `recheck.py` (twice) at 16 and 32, and
+`scalecurve.py` at 2 -- all of them `--seeds`-driven. Two more have a batch
+that is not under anyone's control: `remeasure.py`, whose job list is whatever
+the window and the deepening leave it, and `sweep3.py`, whose
+`imap_unordered` list is what a resumed sweep has not already written. On any
+of those a batch at or below the chunk size is one chunk on one core.
+
+Nothing measured moves, and the reason is entry 53's unchanged: every task is
+seeded from its own arguments, and `Pool.map` returns in input order whatever
+the chunksize. `sweep3.py`'s `imap_unordered` promises no order, but it never
+did -- the sweep writes each row as it arrives and keys it by
+`(variant, n, budget, levels, seed)` -- so there the chunksize reaches the
+order rows land in the CSV and the granularity of the progress counter, and
+nothing else. The cost was wall time. The check below is the check, not the
+argument.
+
+### Verification
+
+Rehearsed on a clone of `1c15f0b`, python 3.12.16, 8 cores. Evidence under
+`~/proof/landing-chunksize/`.
+
+**The diff is the literal and nothing else.** Nineteen files, 28 insertions
+and 29 deletions. Each changed file was parsed and compared by `ast.dump`
+against its committed version, docstrings stripped and every `chunksize=`
+literal in the old text normalised to 1: all nineteen are identical, so no
+statement moved except the constant. The one deliberate prose change is
+`remeasure.py`'s `run` docstring, which stated in so many words that the value
+was "left as it is" and would have been false the moment it was not.
+
+**All five gates hold, and the golden trace is byte-identical.**
+
+    gate                          before           after
+    regress.py                    13/13 PASS       13/13 PASS
+    bench/benchmark.py            BENCHMARK OK     BENCHMARK OK
+    bench/test_benchmark.py       ALL PASS         ALL PASS
+    analysis/test_estimators.py   ALL TESTS PASS   ALL TESTS PASS
+    analysis/test_remeasure.py    ALL PASS         ALL PASS
+
+`benchmark.py` reports "12 traces, 80 levels, byte-identical behaviour" both
+sides and `bench/golden.json` is untouched:
+
+    md5  b49ad9d8cb05c814067fcc53023ec522  bench/golden.json
+
+Four of the five gates print output identical byte for byte before and after;
+`regress.py` differs only in its per-gate wall-clock seconds.
+
+**The gain, measured.** `analysis/sensitivity.py --cells 56:12 --seeds 64
+--procs 8` is the clean case: 64 tasks against a chunksize of 64 is exactly one
+chunk, so the whole batch ran on one worker of eight. Three runs each side,
+same seeds, same machine, nothing else running.
+
+    path                 recorded row          cpu          wall
+    sensitivity 56:12    identical but `secs`  99% -> 695%  14.07, 13.98, 14.35 s
+                                                            -> 2.17, 2.11, 2.13 s
+
+Mean 14.13 s to 2.14 s, a speed-up of 6.6x on 8 workers. The row written to
+`results/sensitivity.csv` is identical across all six runs in every column --
+`n, budget, levels, seeds, base, solves, rate, bound95, best_sum_t` -- and
+`secs` is the only one that moves, 14.0 to 2.0. The shortfall from 8x is pool
+start-up and the tail of the last wave, fixed costs both paths pay once.
+
+### Found, not fixed
+
+`archive/querylaw.py:36` keeps `chunksize=32`. It is a frozen copy of
+`analysis/querylaw.py` differing in two lines, and the second of those is
+`sys.path.insert(0, "collimation-sieve/src")` -- a path relative to the
+repository's parent, so the file cannot import `src/` from anywhere inside the
+tree and has never been runnable here. It is cited by no document and covered
+by no gate. Changing a parameter that cannot execute would edit the archive's
+record of what was archived and buy no wall time, so it is counted here rather
+than changed: twenty-one fixed, one recorded, twenty-two accounted for.
+
+Files: `analysis/budgetterm.py`, `analysis/closedform.py`,
+`analysis/disttest.py`, `analysis/extrap.py`, `analysis/mech.py`,
+`analysis/modecmp.py`, `analysis/querylaw.py`, `analysis/recheck.py`,
+`analysis/remeasure.py`, `analysis/scalecurve.py`, `analysis/scan_ops.py`,
+`analysis/sensitivity.py`, `analysis/stage2.py`, `analysis/tbar.py`,
+`analysis/warmup.py`, `src/deferred.py`, `src/probe.py`, `src/sweep3.py`,
+`src/zeros.py`, `CHANGELOG.md`.
