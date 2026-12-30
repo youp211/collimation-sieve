@@ -4,6 +4,8 @@
 
 Companion documents: [`01-harness.md`](01-harness.md) defines the object, [`02-results.md`](02-results.md) carries the measurements and the source keys (D1…, N1…, P1…, R1) used here.
 
+Two boundaries apply to every line below, as in the results document, and are not repeated at each one: **`solved` means the schedule cleared `n` bits**, never that a key was recovered (`02-results.md` §6); and **widths past n = 257 are potential reach and are never costed** — no memory figure, wall time or core-day count for them appears in these four documents, though two shipped data files and six evidence notes still carry the withdrawn ones, each now flagged (`02-results.md` §9 item 9 and §10).
+
 This document states each relation, derives the ones that are derivable, and says for every other one what was fitted, over what range, and how it fails outside it. **Nothing here is called a law and nothing is called a discovery:** each result is an identity, a closed form, a measured relation or an open question, and the four are kept apart because conflating them is this project's own recorded failure mode.
 
 ---
@@ -24,6 +26,8 @@ This document states each relation, derives the ones that are derivable, and say
 | `P` | **the least power of two strictly greater than `p`** (so `p = 17 ⇒ P = 32`) |
 | `j*` | the level at which the budget cap first binds; `2^(j*+1) = P` |
 
+**Counting convention**, as in [`02-results.md`](02-results.md) §4: a **cell** is one `(n, budget, depth)` point; a **setting** is one `(budget, depth)` pair, swept across seven values of `n`. The loss fit's 40 are settings; the planning rule's 301 are cells.
+
 | § | result | standing | fitted constants | range |
 |---|---|---|---|---|
 | 1 | capacity of the ideal schedule | derived, and verified on 371 recorded cells | 0 | all tested |
@@ -34,9 +38,9 @@ This document states each relation, derives the ones that are derivable, and say
 | 5b | per-level loss, logarithmic average | measured relation | 2 | nine depths at budget 64 |
 | 5c | loss at the frontier | measured relation | 2 | depths 8–18, budgets `2^6`–`2^16` |
 | 6 | effective capacity | necessary condition, not a guarantee | 2 (from 5c) | **budgets `2^6`–`2^18` only** |
-| 7 | peak memory, eager | closed form, measured to 0.00% median | 0 | 40 + 18 cells |
+| 7 | peak memory, eager | closed form, measured to 0.00% median | 0 | 44 + 18 cells |
 | 7 | peak memory, streaming | order relation; **over-predicts by 1.59×** | 0 | one checked cell |
-| 8 | op count and its minimum | derived form; minimum constant measured | ~1 | four `n` |
+| 8 | op count and its minimum | **envelope, not a count** — measured element-touches are 0.55× it; minimum constant measured | ~1 | four `n`; touches counted at three cells |
 | 9 | the `2^O(√n)` curve | half algebra, half measurement; **generic to the family** | 0 | `n` = 16…121 |
 | 10 | fat-level count cost | derived from the scheduling rule, matches measurement | 0 | two budgets, 32 cells |
 
@@ -64,7 +68,7 @@ This document states each relation, derives the ones that are derivable, and say
 
 **Worked, at the two cells that matter.** Budget `2^17`: `p = 17`, `P = 32`, `j* = 4`, so the ramp is levels 0–3 clearing nothing, level 4 clears `32 − 17 = 15`, and levels 5 onward clear 17 each. At `L = 16` that is `15 + 11·17 = 202` — the frontier cell's capacity, and exactly the schedule the per-level log records [D5]. Budget `2^6`: `p = 6`, `P = 8`, `j* = 2`, giving the `0, 0, 2` prefix that the loss measurements had to be re-baselined against (§5).
 
-**Verification.** Both the recursion and the closed form were evaluated against every cell in the three sweep files — **371 cells, zero mismatches** [D1, D2, D3].
+**Verification, and exactly what it covers.** The recursion and the closed form above were each implemented fresh and evaluated against the `capacity` column recorded in the three sweep files — **371 cells, zero mismatches** [D1, D2, D3]. So the derivation and the recorded values agree, and the two forms agree with each other. **It does not validate the repository's `analysis/predict.capacity`**, which was not run or read in this check; confirming that the sweeps' recorded capacities came from it is a separate step, and it needs the repository.
 
 **One caveat that the closed form does not carry.** `t_j` is additionally capped at the bits still outstanding, `log2 M`. The last productive level of a solving run therefore delivers less than `p`: in the n = 198 run, level 15 clears 15 rather than 17 because only 15 bits remained [D5]. Read the per-level log with the ramp and this clamp in mind, or two levels look like losses that are not.
 
@@ -124,20 +128,20 @@ and `P(loss + carry ≤ spare)` reproduces every measured solve rate across five
 
 > `lambda(p_levels) = 0.321·ln(p_levels) − 0.328` — nine depths at budget 64, SSE 6.3× lower than a linear fit [R1]
 
-**What this fit is silent about.** It averages three mechanisms that move independently: a first-lossy-level loss that saturates (0.132 → 1.860 over `L` = 6…12, pinned at 2.0 from `L` = 15), a depth-dependent alternation, and an envelope linear in `log2(pool)` with a decaying slope. A logarithm is what the average of those looks like. At the frontier this term is **biased low in 36 of 40 cells by up to 1.55 bits — the dangerous direction** — and flips to biased high by over 2 bits at the two frontier cells [D1]. Its own header already declares it refuted outside its range; §5c is what replaced it there.
+**What this fit is silent about.** It averages three mechanisms that move independently: a first-lossy-level loss that saturates (0.132 → 1.860 over `L` = 6…12, pinned at 2.0 from `L` = 15), a depth-dependent alternation, and an envelope linear in `log2(pool)` with a decaying slope. A logarithm is what the average of those looks like. At the frontier this term is **biased low in 36 of those 40 settings by up to 1.55 bits — the dangerous direction** — and flips to biased high by over 2 bits at the two frontier cells [D1]. Its own header already declares it refuted outside its range; §5c is what replaced it there.
 
 ### 5c. The loss at the frontier
 
-Measured where nothing can solve, hence uncensored, the loss has standard deviation 0.00 to 0.96 bits and is exactly 1.00 with zero variance at high budget and shallow depth [D1, D2]. Least squares in the variable that governs the capacity:
+Measured where nothing can solve, hence uncensored, the loss has standard deviation 0.00 to 0.87 bits over the 70 slope cells and 0.00 at all 21 held-out cells [D3, D2], and is exactly 1.00 with zero variance at high budget and shallow depth. The sweep file carries no standard-deviation column, so the earlier "0.00 to 0.96 [D1, D2]" was unsourced; see `02-results.md` §4. Least squares in the variable that governs the capacity:
 
 > ### `loss ≈ 3.684 · L / p − 1.862`, floored at 1 bit
-> R² = 0.965 over 40 cells, largest residual 1.02 bits [D1, N2]
+> R² = 0.965 over 40 settings, largest residual 1.02 bits [D1, N2]
 
 **Standing: two constants fitted to data, subtracted from a closed form that is derived.** Fitted on **even** budget exponents `2^6`…`2^16` only, at depths 8–18.
 
 **How it fails, measured cold:**
 
-- At the four odd exponents never swept (`2^7`, `2^9`, `2^11`, `2^13`), ten cells with predictions written down before the runs and no refitting: mean absolute error 0.28 bits, largest 0.97, **mean error −0.15** [D3]. Eight of ten errors are negative, so **the relation over-predicts the loss by about a sixth of a bit.** Safe for choosing cells and a real bias all the same — two of the ten cells solved 24 of 24 seeds at an `n` the rule refused.
+- At the four odd exponents never swept (`2^7`, `2^9`, `2^11`, `2^13`), ten settings — 70 cells — with predictions written down before the runs and no refitting: mean absolute error 0.28 bits, largest 0.97, **mean error −0.15** [D3]. Eight of the ten errors are negative, so **the relation over-predicts the loss by about a sixth of a bit.** Safe for choosing cells and a real bias all the same — two of the ten settings solved 24 of 24 seeds at an `n` the rule refused.
 - At budgets `2^17`/`2^18` it predicted 1.00 bits and measured exactly 1.00 with zero variance over 120 trials apiece [D2]. **This is a weak test and must not be quoted as a strong one:** all three cells sit where the 1-bit floor binds, so the relation is being asked whether it agrees with its own floor rather than whether its slope is right, and a value saturated at its minimum with zero variance is the easiest there is to predict.
 - If the relation is ever refitted, expect the intercept to move.
 
@@ -151,9 +155,9 @@ Measured where nothing can solve, hence uncensored, the loss has standard deviat
 
 Leave-one-budget-out refitting across all 301 cells: **no cell called solvable that then never solved**, 25 called unsolvable that did — 276 of 301 correct [D1, D2, N2]. The strict comparison `n <` scores 265 of 301 with the same zero false positives, so the relaxed `n ≤` form is the one to use.
 
-**Range, and it is not optional: `2^6` ≤ budget ≤ `2^18`.** Below `2^6` the rule produces its first false positives — n=36 at budget `2^4` depth 14 was called solvable (effective capacity 36.95) and measured rate 0.467; n=64 at budget `2^5` depth 18 was called solvable (66.58) and measured 0.067 [D12, N7]. At `2^6` and above it held at 37 of 37 cells in that same test, lowest rate 0.967.
+**Range, and it is not optional: `2^6` ≤ budget ≤ `2^18`.** Below `2^6` the rule produces its first false positives — n=36 at budget `2^4` depth 14 was called solvable (effective capacity 36.95) and measured rate 0.467; n=64 at budget `2^5` depth 18 was called solvable (66.58) and measured 0.067 [D12, N7]. At `2^6` and above it held at **40 of 40** cells inside that range, and 41 of 41 if the single budget-`2^19` cell is counted; lowest rate 0.967, at n=100, budget `2^9`, depth 15. An earlier draft said 37 of 37: the shipped file holds 44 cells, 41 of them at `2^6` or above [D12].
 
-**And it classifies rather than rates.** Each cell's solve rate is a step function at that cell's *own realised loss*; where the measured loss has standard deviation 0.00, the rate across seven spares is `0,0,0,0,1,1,1` with nothing between. The smooth transition seen in margin — `margin = spare − predicted loss`, binning all 16,800 trials to 0.000 / 0.040 / 0.398 / 0.931 / 0.996 / 1.000 — is an **average over cells whose loss distributions have different widths**, not a per-cell probability [D1, D3, N3]. Its ends transfer exactly to unseen budgets; the two bins just below the boundary do not, one of them ranging 0.042 to 1.000 across cells. **Never quote a margin bin as one cell's chance of solving.**
+**And it classifies rather than rates.** Each cell's solve rate is a step function at that cell's *own realised loss*; where the measured loss has standard deviation 0.00, the rate across seven spares is `0,0,0,0,1,1,1` with nothing between. The smooth transition seen in margin — `margin = spare − predicted loss`, binning all 16,800 trials to 0.000 / 0.040 / 0.398 / 0.931 / 0.996 / 1.000 under leave-one-budget-out refitting, and to 0.001 / 0.066 / 0.471 / 0.987 / 0.999 / 1.000 under the published constants of §5c — is an **average over cells whose loss distributions have different widths**, not a per-cell probability [D1, D3, N3]. The lowest bin is empty only under the refit; under the published constants it carries 11 solves in 8,280 trials, all from two budget `2^6` cells (`02-results.md` §4). Its ends transfer exactly to unseen budgets; the two bins just below the boundary do not, one of them ranging 0.042 to 1.000 across cells. **Never quote a margin bin as one cell's chance of solving.**
 
 ---
 
@@ -165,7 +169,7 @@ At level `j` there are `2^(L−j)` vectors, each holding `min(2^(2^j), budget)` 
 
 > ### `peak = max_j  2^(L−j) · min(2^(2^j), budget)` live elements
 
-The maximum sits at the transition level `j*` — **where the cap first binds while the pool is still wide** — not at the leaf pool and not inside collimation. Measured: median error **0.00%**, worst 0.77%, across 40 cells [D12, N7]; exact in 15 of 18 earlier cells, a tight upper bound in the other three, with the predicted peak *level* correct in all 18 [R1].
+The maximum sits at the transition level `j*` — **where the cap first binds while the pool is still wide** — not at the leaf pool and not inside collimation. Measured: median error **0.00%**, worst 0.77%, across all 44 cells of the budget-lever sweep [D12, N7] — not to be confused with the loss fit's 40 settings; exact in 15 of 18 earlier cells, a tight upper bound in the other three, with the predicted peak *level* correct in all 18 [R1].
 
 ### 7b. Why `√n` is the optimum, derived
 
@@ -183,7 +187,7 @@ A depth-first walk holds one vector per level on the active root-to-leaf path an
 
 > `peak ≈ L · budget` elements — linear in depth, against `2^(L−j*)·budget` eager.
 
-Measured against eager, schedule complete in all three cells: 10.9×, 65.5×, 1,101× at n = 42, 60, 96 [D7]. At n = 257 the measured peak was 1,361,067 live elements and 129.4 MiB resident, against `2^32` elements eager [D6, P1].
+Measured against eager, schedule complete in all three cells: 10.9×, 65.5×, 1,101× at n = 42, 60, 96 [D7]. At n = 257 the measured peak was 1,361,067 live elements and 129.4 MiB resident, against `2^32` elements eager [D6, P1]. **That 129.4 MiB is a schedule-reach figure and never a recovery cost**: nothing was planted in that run, and recovery without the real survivors of the fat level measures 0.00 (`02-results.md` §6.2). The eager figure is still what a recovery would have to provision.
 
 **The order relation is right and the constant is not: the closed form over-predicts this peak by 1.59×**, because it charges a full `budget` at every level while the realised vectors run shorter at several of them. Conservative, i.e. the safe direction — and it is the only place the estimate could be checked against a real run, so treat `L·budget` as an upper bound rather than an estimate.
 
@@ -197,13 +201,13 @@ Each level performs about `2^(L−j)·m_j^r` elementary combinations, dominated 
 
 > `ops ≈ 2^L · budget`  —  equivalently `2^(L+p)`
 
-which is the same quantity as the eager peak up to the ramp, so **ops and memory are one lever and not two**. Minimising as in §7b gives the measured minimum
+which is the same quantity as the eager peak up to the ramp, so **ops and memory are one lever and not two**. Read it as an **envelope**: counted in an instrumented copy of the streaming script, real element-touches are 0.54 to 0.57 times this, and the notional pair count is 29 to 30 times it (see below). Minimising as in §7b gives the measured minimum
 
 > `log2(min ops) − 2√n` = 3.17, 2.47, 2.34, 2.26 at `n` = 36, 64, 100, 144 [N7]
 
 i.e. about `2^(2√n + 2.2)`, with the constant **approached from above over four points** — treat 2.2 as an upper trend, not a fitted constant.
 
-**Measured single-core throughput on pc: 5.7e7 to 6.7e7 element-ops/s** across three cells, the spread being two timings of the same n=190 cell (150.2 s and 127.8 s) [D6, D10, P1]. Size a cell with the slower figure.
+**Do not size a cell by dividing this form by a rate.** Three "single-core throughput" figures are on the record — 5.7e7 to 6.7e7 "element-ops/s" across three runs, the spread being two timings of the same n=190 cell (150.2 s and 127.8 s, cause unestablished — see `02-results.md` §9) [D6, D10, P1] — and **none of them is a measured throughput, because the form above is an envelope rather than a count.** The streaming script has no operation counter; those rates were hand-computed from `2 · 2^L · budget`, while an instrumented copy counts element-touches at **0.54 to 0.57 times `2^L · budget`**, the join being linear in the sum of the two input lengths rather than their product. Pairing a rate with the form under-predicts the one measured wall time by exactly two. Size a cell instead by ratio against that run — `wall ≈ 4,152.8 s × (2^L · budget) / (2^20 · 2^17)`, times 1.6 for the observed spread — and see `02-results.md` §5, which also names the two other op conventions in the shipped files.
 
 **The hash-join reformulation.** Replacing the `m_1·m_2` product enumeration with a bucketed lookup reduces one collimation from `O(m_1·m_2)` to `O(m_1 + m_2 + survivors)`: measured 2.8×, 6.7× and 14.1× faster at budgets 64, 128 and 256, **bit-identical over 400 of 400 randomised cases** [N6]. It buys time and **not** memory — measured bytes per element 94.3/147.4/128.2 for the direct rule against 102.4/128.4/98.4 for the join, within 1.6× and slightly worse in two cells of three.
 
@@ -219,7 +223,7 @@ Setting `budget = 2^⌈√n⌉` makes the capacity floor of §3 equal `√n` **b
 | `L_min − √n` | 3 | 3 | 4 | 4 | 4 | 4 | 4 | 4 |
 | `L_min / √n` | 1.750 | 1.600 | 1.667 | 1.571 | 1.500 | 1.444 | 1.400 | 1.364 |
 
-`L_min − √n` holds at 4 over the last six points while `L_min/n` falls by a factor of 3.5, so **queries = `2^(√n + 4)` over `n` = 36…121** [N1].
+`L_min − √n` holds at 4 over the last six points, while `L_min/n` falls from 0.438 to 0.124 across all eight — a factor of 3.5 — so **queries = `2^(√n + 4)` over `n` = 36…121** [N1]. (The table's third row is `L_min/√n`, a different quantity, which falls only from 1.750 to 1.364.)
 
 **What the statistics do not do.** Over `n` = 16…121 a `√n` curve and a straight line are not separated by goodness of fit. **The constant offset and the capacity algebra carry this, not the regression.**
 
@@ -273,7 +277,7 @@ Open, and stated as questions rather than as near-misses:
 
 Source keys resolve in [`02-results.md`](02-results.md) §10. The two checks run specifically for this document:
 
-- The capacity recursion of §1 and its closed form were evaluated against **every cell in `data/solve-frontier-{sweep,highbudget,slope}-cells-2026-12-23.csv` — 371 cells, 0 mismatches** [D1, D2, D3], and against the per-level schedule in `data/frontier-run-levels-2026-12-23.log` [D5].
+- The capacity recursion of §1 and its closed form were evaluated against the recorded `capacity` column of **every cell in `data/solve-frontier-{sweep,highbudget,slope}-cells-2026-12-23.csv` — 371 cells, 0 mismatches** [D1, D2, D3], and against the per-level schedule in `data/frontier-run-levels-2026-12-23.log` [D5]. Both implementations are this document's own; the repository's `analysis/predict.capacity` was not exercised.
 - The `c = P − p` reading of §2 was checked at budgets `2^6`, `2^17` and `2^18` against the recorded capacities, which the literal reading of the repository's notation cannot reproduce.
 
 Both are arithmetic on files already in this package; neither is a new measurement of the model.

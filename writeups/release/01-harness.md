@@ -27,7 +27,7 @@ Three things are easy to conflate here, and the package names them separately:
 - The carry policies have no counterpart in the published algorithm.
 - The scheduling rule reads a realised minimum across a whole level, which the published algorithm does not do (§6.1).
 - Nothing here bounds quantum resource cost. A classical simulator bounds classical structure and nothing more.
-- **A solve is not a key recovery.** `solved` is `M == 1`, i.e. the schedule cleared `n` bits. Runs in the main harness plant no secret and check no value against one. The substitution of "recovered an n-bit key" for "cleared n bits of schedule" is the single easiest ground on which this work could be dismissed, and it would deserve to be. `02-results.md` §5 measures the gap rather than arguing about it.
+- **A solve is not a key recovery.** `solved` is `M == 1`, i.e. the schedule cleared `n` bits. Runs in the main harness plant no secret and check no value against one. The substitution of "recovered an n-bit key" for "cleared n bits of schedule" is the single easiest ground on which this work could be dismissed, and it would deserve to be. `02-results.md` §6 measures the gap rather than arguing about it.
 
 ### 1.3 Terms
 
@@ -42,9 +42,9 @@ Defined in the order they are needed.
 - **carry** — the fractional bit left when `t` is floored, banked for later levels. *Both carry policies are inventions of this project.*
 - **loss** — the shortfall of realised survivors against the ideal schedule's own survivor count, in bits.
 - **deficit** — `n − sum(t)`. A run **solves** iff it is zero.
-- **cell** — one parameter point `(n, budget, L)`, possibly with rule, carry policy and arity. **rate** — solves divided by trials in a cell.
+- **cell** — one parameter point `(n, budget, L)`, possibly with rule, carry policy and arity. **setting** — one `(budget, L)` pair, which the sweeps ran across seven values of `n`, so one setting is seven cells. The two are counted separately throughout: the loss fit's "40" are settings, the planning rule's "301" are cells. **rate** — solves divided by trials in a cell.
 - **L_min** — the smallest depth at which the model solves. **Two definitions are in circulation in this record and they are not interchangeable:** the smallest `L` with a non-zero rate, and the smallest `L` with rate ≥ 0.5. They coincide where the transition is sharp, and did at every shared budget-64 point, but rows measured under one must not be compared against rows measured under the other. Every table in `02-results.md` states which it used.
-- **fat level** — the level holding the peak number of live elements. Named because `02-results.md` §5 is entirely about what lives there.
+- **fat level** — the level holding the peak number of live elements. Named because `02-results.md` §5 measures how much lives there and §6 measures whether it can be faked.
 
 ### 1.4 Four categories, kept apart on purpose
 
@@ -55,7 +55,7 @@ The project's central methodological failure (CHANGELOG 34, §7.2 below) is an e
 - an **empirical relation** — a regularity measured over a stated range, with however many fitted parameters it needs (`loss ≈ 3.684·depth/log2(budget) − 1.862`);
 - a **conjecture** — a claim not tested over the range it is stated for.
 
-**On the word "law".** Neither this package nor, as of 23 December 2026, the repository uses it of the project's own results. A law is conferred by a field, not claimed by an author, and a reviewer reads a self-applied one as a claim about standing rather than about measurement. The neutral terms are *relation* or *scaling relation* where constants are fitted, and *closed form* or *identity* where none are. Nothing here is named after anyone either.
+**On the word "law".** These four documents do not use it of the project's own results, and CHANGELOG entry 56 took forty-seven such uses out of the repository's prose. **It is not gone from the record, and an earlier version of this paragraph claimed more than it should have.** Ten uses stay in the repository deliberately, where the word is the subject rather than the claim; and the evidence notes this package footnotes were never put through that pass — `notes/collimation-sieve-scaling-evidence-2026-12-22.md` reads "loss law", "capacity law", "cost law" and "quantile law" of results measured here, and `notes/scheduling-rule-comparison-2026-12-23.md` repeats the last. Both now carry a dated scope header saying so; the bodies are unchanged, because the practice of §7.4 is to retract in place rather than to rewrite a record. A law is conferred by a field, not claimed by an author, and a reviewer reads a self-applied one as a claim about standing rather than about measurement. The neutral terms are *relation* or *scaling relation* where constants are fitted, and *closed form* or *identity* where none are. Nothing here is named after anyone either.
 
 ---
 
@@ -90,9 +90,9 @@ python3 -c "from analysis.feasible import shape; print(shape(L, budget, 2))"
 
 A depth-first evaluator holds one vector per level on the active root-to-leaf path and regenerates nodes on demand, so the peak is about `L·budget` rather than the eager `max_j 2^(L−j)·min(2^(2^j), budget)`. A later version replaces the recursion with an explicit binary-counter stack, which makes the whole live state (next leaf index, stack of completed subtrees, RNG state) small enough to journal, so a run can be checkpointed and resumed bit-exactly.
 
-Both live in work-folder copies on pc (`results/out/stream_collimate.py`, `results/out/stream_resumable.py`) and **not in the repository**. Two gates, both bit-exact, both passed: the stack rewrite reproduces the recursive evaluator (identical root hash, peak and `sum_t` at n=130 and n=160), and a crashed run resumed from its journal finishes to identical bits through one crash and through two. The second gate earned its keep — it exposed a defect where `load()` dropped the checkpoint cadence, so a resumed run silently stopped journalling and a second crash lost everything back to the pre-crash checkpoint.
+Both began as work-folder copies on pc (`results/out/stream_collimate.py`, `results/out/stream_resumable.py`) and are **committed in the repository** at `writeups/release/repro/`, though not in this package — see §6.4. Two gates, both bit-exact, both passed: the stack rewrite reproduces the recursive evaluator (identical root hash, peak and `sum_t` at n=130 and n=160), and a crashed run resumed from its journal finishes to identical bits through one crash and through two. The second gate earned its keep — it exposed a defect where `load()` dropped the checkpoint cadence, so a resumed run silently stopped journalling and a second crash lost everything back to the pre-crash checkpoint.
 
-**What streaming does and does not buy** is the subject of `02-results.md` §4 and §5. In one line: it buys schedule reach and buys nothing at all for key recovery, because regenerating a node destroys the lineage a recovered value depends on.
+**What streaming does and does not buy** is the subject of `02-results.md` §5 and §6. In one line: it buys schedule reach and buys nothing at all for key recovery, because regenerating a node destroys the lineage a recovered value depends on.
 
 ---
 
@@ -152,7 +152,7 @@ Two deserve note. `memory-refusal` tests **both directions** — a gate that ref
 
 A separate, value-faithful harness exists because the main one cannot answer the question anyone will ask first. It carries a planted secret `s` through the mask arithmetic as a phase: each element is `(label, X, phase)` with `phase = X·s mod 2^n` by construction, verified for every survivor in 192 of 192 solved baseline runs. From a survivor with odd `X`, `s = phase·X^{-1} mod 2^n`. Fabricated elements get random `(label, X, phase)`.
 
-This is the instrument behind `02-results.md` §5, and it is the one that settles the schedule-reach/key-recovery boundary by measurement. Code: `results/out/recovery_harness.py` on pc; not in the repository.
+This is the instrument behind `02-results.md` §6, and it is the one that settles the schedule-reach/key-recovery boundary by measurement. Code: `results/out/recovery_harness.py` on pc, and committed in the repository at `writeups/release/repro/recovery_harness.py` (read there 29 December 2026).
 
 ---
 
@@ -179,7 +179,7 @@ A deficit-tail estimator is gated to the case where a deficit of 1 is observed, 
 - A real-data bracket disagreement of 0.21 at one cell is untested; the gate covering it says in its own docstring that synthetic draws do not reach it.
 - A disabled coverage gate still fails at 0.875 against a 0.92 threshold, consistent with a recorded bias. Real, understood, honestly excluded rather than fixed.
 - **The n=136 confirmation is recorded only in run logs** (30 of 30 seeds, rate 1.0, best `sum_t` 136/136, 9,286 s on 15 processes, against a recorded L=17 null of 0 of 60, in `~/proof/n136_L18_b1024.*` on pc). It is the project's strongest single confirmation and it is not in the repository's own records, and not in this package's data folder.
-- The streaming, resumable and recovery code lives in work-folder copies on pc only. Reproducing `02-results.md` §4 and §5 needs those files, not the repository.
+- The streaming, resumable and recovery code began as work-folder copies on pc and is **now committed** at `writeups/release/repro/` — `stream_collimate.py`, `stream_resumable.py`, `recovery_harness.py`, `decrypt_demo_README.py`. Reproducing `02-results.md` §5 and §6 needs that folder of the repository, not the `analysis/` tree, and those four files are not in this package.
 
 ---
 
@@ -209,9 +209,9 @@ It was charged against the budget rather than the ideal schedule's own survivor 
 
 ---
 
-## 8. Corrections the record needs
+## 8. Corrections the record needed, and where they stand
 
-Drafted, not applied. These are the author's to land, and until they are, the repository's own prose overstates the result.
+**Landed, all eight, as CHANGELOG entry 56** (commit `1c15f0b`, tag `v0.7.4`, 23 December 2026), verified by reading the committed tree on 29 December. Earlier versions of this section read "drafted, not applied", which was true when it was written and has not been true since. The list is kept because it is the record of what the repository's own prose used to claim.
 
 1. `RESULTS.md:8`, "It scales `2^(n/4)`" → it scales `2^(n/log2(budget))`; `2^(n/4)` is the budget-18 row, not a property of the construction.
 2. `RESULTS.md:13`, "every curve here is a line of slope 0.25" → every curve here is a line because every curve here was measured at a fixed budget; the slope is `1/log2(budget)`.
@@ -219,7 +219,9 @@ Drafted, not applied. These are the author's to land, and until they are, the re
 4. `README.md:4` and `README.md:93`, the same `2^(n/4)` claim.
 5. The conclusion "raising the budget changes the slope and not the shape" → the comparison cannot produce a bend, because the capacity floor fixes the shape at any fixed budget. **Its measurements stand; the inference does not.**
 6. The naming gate, restated in terms of the rows Peikert actually simulated (Figures 2–3 on the real group order) rather than the extrapolated Figure 1 — see `02-results.md` §7.
-7. **The word "law", repo-wide.** Forty-seven uses naming one of the project's own results now read "relation" where the quantity is fitted and "closed form" where it is exact. Ten uses stay, with reasons: "power law" as a mathematical form, a quoted verdict string, and seven sentences whose subject is the refusal or the error. Delivered as a patch rather than applied, because the session that produced it could not write into the repository; verified on the patched copy — 13 of 13 gates pass, golden trace byte-identical across 12 traces and 80 levels. **The patch is on pc at `~/claude-science/results/law-wording.patch`, not in this package.**
+7. **The word "law", repo-wide.** Forty-seven uses naming one of the project's own results now read "relation" where the quantity is fitted and "closed form" where it is exact. Ten uses stay, with reasons: "power law" as a mathematical form, a quoted verdict string, and seven sentences whose subject is the refusal or the error. Delivered as a patch rather than applied, because the session that produced it could not write into the repository; verified on the patched copy — 13 of 13 gates pass, golden trace byte-identical across 12 traces and 80 levels. **Landed in entry 56. The patch file itself remains on pc at `~/claude-science/results/law-wording.patch` and is not in this package.**
+
+**What entry 56 did not reach**, read in the committed tree on 29 December 2026. Its first item names `RESULTS.md` only, so `FINDINGS.md`'s own scope note still reads that the simulator's "`2^(n/4)` cost is exponential where the sieve's `exp(O(√log N))` is not" — the same claim, uncorrected, in the file a reader opens first. `archive/carry-scheduling-ruin-note.md` still carries "every curve here is a line of slope 0.25", "not to the sieve family" and "The loss law"; leaving an archive note as written is defensible, but nothing in the repository says that is why. And the evidence notes in `notes/` were never put through the pass at all — see §1.4.
 
 One drafting caution for wherever Peikert's Figure 1 is discussed: the paper's interval recursion as transcribed needs about twice the published depths, so the transcribed recursion and the closed form disagree and the closed form is the one matching the table. Point at the paper's section rather than restating a formula.
 
@@ -227,11 +229,11 @@ One drafting caution for wherever Peikert's Figure 1 is discussed: the paper's i
 
 ## 9. Provenance and reproduction
 
-- **Tree:** `collimation-sieve` `737599a`, tag `v0.7.3`, CHANGELOG entry 55. The commit DAG and the signed, timestamped tags in `timestamps/` are the record.
+- **Tree:** these documents were written against `collimation-sieve` `737599a`, tag `v0.7.3`, CHANGELOG entry 55. The head has since moved to `e1ee60f`, tag `v0.7.5`, CHANGELOG entry 58, which carries this package itself at `1c15f0b`; `main` is two commits ahead of `origin/main`. Read on the machine 29 December 2026. The commit DAG and the signed, timestamped tags in `timestamps/` are the record.
 - **Release discipline:** `release.sh` signs a tag, pushes it, timestamps it through OpenTimestamps and appends to `PROVENANCE.tsv`. Receipts are committed, because the receipt is the only proof the timestamp exists. The dirty-tree check **fails** rather than warns — it used to warn and carry on, which is how one tag was cut over a snapshot that did not contain the findings it certified. History is not rewritten: signed tags attest to specific commit hashes, so a wrong tag is corrected with a new tag, never a deleted one.
 - **Priority:** `AUTHORS.md` separates what was derived here from what came from the literature, keyed to parent-child ordering in the DAG rather than to recollection. The depth relation was derived here before eprint 2019/725 was read, and is recorded as an **independent rediscovery of a published result**. Recording a rediscovery as a rediscovery costs nothing; claiming it as new costs the reader's trust in everything else.
-- **Verification:** the five commands in [`README.md`](README.md). All five pass on tree `737599a` under CPython 3.12.16.
-- **Nothing in this package is committed.** The repository is untouched.
+- **Verification:** the five commands in [`README.md`](README.md). All five pass on tree `737599a` under CPython 3.12.16. They were **not** re-run on `e1ee60f` for this document.
+- **This package is committed, and the committed copies are its first version.** `1c15f0b` landed the four documents, the 15 data files they footnote and four reproduction scripts; the corrections of 29 December are in the project-folder copies only. `README.md`, "Status of the repository", states what that leaves a reader to check.
 
 ## References
 

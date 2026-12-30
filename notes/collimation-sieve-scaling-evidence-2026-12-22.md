@@ -1,3 +1,12 @@
+> **Scope note added 29 December 2026.** Working evidence note, body unchanged, kept as the
+> record behind the release package's footnotes (source keys N1 and N6). Two cautions.
+> **It uses the word "law" of this project's own results four times** — "loss law",
+> "quantile law", "capacity law", "cost law". CHANGELOG entry 56 took forty-seven such uses
+> out of the repository's prose and the release documents use none; this note was written
+> before that pass and was never put through it. Read those as *relation* where constants are
+> fitted and *closed form* where none are. **The positioning statement quoted in its later
+> sections is superseded** by `writeups/release/01-harness.md` §1.1.
+
 # Does the simulator scale sub-exponentially? Evidence note
 
 Mason Bramer / collimation-sieve. Measurements taken 2026-12-22 against tree

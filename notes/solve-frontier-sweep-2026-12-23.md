@@ -1,3 +1,22 @@
+> **Scope note added 29 December 2026.** Working evidence note, body unchanged, kept as
+> the record behind the release package's footnotes (source key N2). Four things in it are
+> superseded by `writeups/release/02-results.md`:
+> 1. **The margin-bin table's first row reads 7,740 trials; the correct count is 7,860**
+>    (131 cells at 60 seeds), and the recomputation of 29 December gives 7,860.
+> 2. **Those bins hold under leave-one-budget-out refitting only**, as this note's own
+>    heading says. Scored with the published constants `3.684` and `-1.862`, the lowest bin
+>    is not empty: 11 solves in 8,280 trials, both offending cells at budget `2^6`. §4 of the
+>    results document now states both scorings.
+> 3. **"It turns the rule from a yes/no into a probability... about 98%" is a misreading**,
+>    named as one in §4 of the results document: each cell's solve rate is a step function at
+>    that cell's own realised loss, and a margin bin is an average over cells whose loss
+>    distributions have different widths. Never quote a bin as one cell's chance of solving.
+> 4. **"n = 512 ... needs 4.5 PiB and about 19 years on one core" is withdrawn as a figure.**
+>    Widths past n = 257 are potential reach, not a costed figure; see the release README.
+>
+> Also note that the n = 176 and n = 202 outcomes recorded in this note's prose have no data
+> file in the release package: the frontier log covers n = 198 and the abandoned n = 200 run.
+
 # The solve frontier: 16,800 trials across 280 cells
 
 2026-12-23. Tree `737599a` / v0.7.3, mask rule, arity 2, greedy carry, run

@@ -1,3 +1,8 @@
+> **Scope note added 29 December 2026.** Working evidence note, body unchanged (source key
+> N8). Its one use of "quantile law" predates CHANGELOG entry 56, which took that word out of
+> the repository's prose; read it as *quantile relation*. The measured content — Peikert's
+> per-node retry rule run beside `level_t`, with `src/sieve_modes.py` untouched — is unaffected.
+
 # Two scheduling rules, measured beside each other
 
 Mason Bramer / collimation-sieve. Measured 2026-12-23 against a work-folder copy

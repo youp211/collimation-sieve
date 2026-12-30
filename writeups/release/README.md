@@ -2,7 +2,7 @@
 
 **Mason Bramer** · assembled 23 December 2026 · repository `collimation-sieve`, tree `737599a`, tag `v0.7.3` (CHANGELOG entry 55)
 
-This folder is the whole package, in two documents and one data set.
+This folder is the whole package, in four documents and one data set.
 
 | | |
 |---|---|
@@ -10,7 +10,7 @@ This folder is the whole package, in two documents and one data set.
 | [`02-results.md`](02-results.md) | **The results.** Every measured and derived figure, each footnoted to the cell, CSV or log that produced it, with the caveats attached to the claims they bound. |
 | [`03-mathematics.md`](03-mathematics.md) | **The mathematics.** The capacity, depth, loss, memory and cost relations stated and derived, with each one's range, its fitted constants if any, and how it fails outside that range. Read this one for the derivations; the other two for the object and the evidence. |
 | `../../data/`, `../../notes/` | The source files the footnotes point at. |
-| `../../patches/` | Two unapplied patches: `effective-capacity.patch` (the planning rule of `02-results.md` §4) and `perlevel-progress.patch` (the per-level logging behind the frontier log). A third, the repo-wide "law" wording change, is on pc at `~/claude-science/results/law-wording.patch`. |
+| `../../patches/` | Two unapplied patches: `effective-capacity.patch` (the planning rule of `02-results.md` §4) and `perlevel-progress.patch` (the per-level logging behind the frontier log). Both verified unapplied in the committed tree on 29 December 2026. A third patch, the repo-wide "law" wording change, **has landed** as part of CHANGELOG entry 56; its file stays on pc at `~/claude-science/results/law-wording.patch`. |
 | `../superseded/` | The five drafts this package replaces, kept with a note on what moved where and which four figures were corrected. |
 
 ---
@@ -23,9 +23,9 @@ Its central results are an exact capacity relation with no fitted parameters, a 
 
 **What came out strongest, stated as measurements rather than as adjectives — these are the four a reader should check first:**
 
-- **The schedule at the CSIDH-512 class-group size ran on a desktop.** n = 257, budget `2^17`, depth 20: all 257 bits cleared, measured peak RSS **129.4 MiB** against the eager evaluator's 580 GiB, a 3,156× cut in element count, 69 minutes on one core of a 64 GB machine. Not a forecast — a run, with its result file.
+- **The schedule at the CSIDH-512 class-group size ran on a desktop.** n = 257, budget `2^17`, depth 20: all 257 bits cleared, measured peak RSS **129.4 MiB**, 69 minutes on one core of a 64 GB machine. Not a forecast — a run, with its result file. The 3,156× cut is that measured peak against the eager evaluator's **computed** `2^32` elements (580 GiB at 145 B/element): one measured number over one closed-form number, since no eager run of that cell is possible on this hardware.
 - **The planning rule has never produced a false positive inside its range.** Across 301 cells and 16,800+ trials under leave-one-budget-out refitting, no cell was called solvable that then failed to solve; it is conservative instead, missing 25 cells that did solve. The first false positives appear only below budget `2^6`, outside the fitted range, and the documents say so.
-- **Cold out-of-sample predictions landed.** Ten cells at budget exponents never swept, predictions written down before the runs and constants not refitted: mean absolute error 0.28 bits on the loss, zero false positives, and no solve in any of 720 trials at or below exact capacity.
+- **Cold out-of-sample predictions landed.** Ten `(budget, depth)` settings — 70 cells — at budget exponents never swept, predictions written down before the runs and constants not refitted: mean absolute error 0.28 bits on the loss, zero false positives, and no solve in any of 720 trials at or below exact capacity.
 - **The planted-key recovery worked first try at both widths tested.** 48-bit and 64-bit keys recovered exactly on the first sieve run and used to decrypt, with the per-run rate of ~0.5 explained and measured rather than averaged away.
 
 Each of those is bounded by something in the next section, and the bounds are the reason the figures can be trusted at all.
@@ -35,7 +35,7 @@ Each of those is bounded by something in the next section, and the bounds are th
 - **It is not a cryptanalytic result, and nothing in it is evidence about CSIDH or any deployed scheme.** The simulator contains no group action, no isogenies and no quantum state, and the group order is hardwired to `M = 2^n` rather than a real class-group order.
 - **A completed schedule is not a recovered key.** This is measured, not argued: with the real survivors of the widest level replaced by fabricated ones at the same count, the schedule still completes at 0.99–1.00 and key recovery is **0.00**. Every headline figure in this project — the n=136 confirmation, the n=198 frontier, the n=257 streaming run — is a statement about schedule reach, not about key recovery.
 - **The planted-key demonstrations are toy word widths.** Keys were recovered exactly at 48 and 64 bits inside the abstract hidden-shift model from samples this project injected itself. 64 bits is a word width, not a deployed key size, and no modern asymmetric scheme uses one.
-- **Widths past n = 257 are potential reach, not a costed figure.** The closed forms extend to them, but their inputs were fitted far below those budgets and depths, nothing near them has been run, and the one place the peak estimate could be checked against a real run it was 1.59× high. No memory figure or wall time is quoted for them anywhere in this package, deliberately.
+- **Widths past n = 257 are potential reach, not a costed figure.** The closed forms extend to them, but their inputs were fitted far below those budgets and depths, nothing near them has been run, and the one place the peak estimate could be checked against a real run it was 1.59× high. No memory figure or wall time is quoted for them anywhere in **these four documents**, deliberately. The promise stops there, and an earlier version of this line claimed the whole package: the evidence notes that ship in `../../notes/` predate the decision and still carry the old figures — 4.6 PiB and ~320 single-core days in `n512-cheapest-setting`, "4.5 PiB and about 19 years" in `solve-frontier-sweep`, the PiB figure again in `subsample-fat-level`. Each of those notes now carries a dated scope header withdrawing the figure, bodies unchanged. Anyone following a source key should read the header before the number.
 - **The technique reaches one family of schemes.** Commutative (CRS-type) group actions — CSIDH and signatures on the same action. It does **not** reach ECDSA, ECDH or RSA, and the reason is that those fall to Shor in polynomial time, so a subexponential sieve is the wrong tool rather than a weak one. Calling the work applicable to ECC keys is a category error, and it is the first thing a reviewer would reject.
 
 ## The release route, stated plainly
@@ -54,7 +54,7 @@ Each of those is bounded by something in the next section, and the bounds are th
 
 ## How to verify it
 
-From the repository root, on tree `737599a` under CPython 3.12.16 — all five pass:
+From the repository root, on tree `737599a` under CPython 3.12.16 — all five pass there. **They were not re-run at the current head `e1ee60f`** for this package; `01-harness.md` §9 says so too.
 
 ```
 python3 regress.py                     # 13 property gates, ~10 s
@@ -74,11 +74,19 @@ Note that `regress.py` imports five of its thirteen gates' machinery from a supe
 |---|---|---|
 | Exact capacity never solves | any cell at `spare = capacity(budget, depth) − n ≤ 0`; the swept cells are in `data/solve-frontier-sweep-cells-2026-12-23.csv` | **one solve** at `spare ≤ 0`. None in 7,200 trials here, and none in a further 720 at four budget exponents never swept |
 | The planning rule has no false positives | refit `loss ≈ a·depth/log2(budget) + b` on your own cells and score it, leave-one-budget-out | any cell called solvable at `n ≤ capacity − loss` that then never solves, at budget `2^6` or above |
-| The schedule clears 257 bits in a few hundred MiB | the streaming evaluator at budget `2^17`, depth 20, n = 257, one core (`results/out/stream_collimate.py` on pc; it is not in the repository) | a peak far above the measured 1,361,067 live elements / 129.4 MiB RSS. Note the closed form **over**-predicts this peak by 1.59× |
+| The schedule clears 257 bits in a few hundred MiB | the streaming evaluator at budget `2^17`, depth 20, n = 257, one core (`results/out/stream_collimate.py` on pc, committed at `writeups/release/repro/stream_collimate.py`) | a peak far above the measured 1,361,067 live elements / 129.4 MiB RSS. Note the closed form **over**-predicts this peak by 1.59× |
 | Schedule completion does not give the key | the recovery harness at budget `2^8`, capacity 48: fabricate the fat level at the same survivor count | any recovery above 0 with the real survivors discarded. Measured 0.00 at fabricate-all and at keep-50/25/10-and-refill |
 
 The frontier run's per-level log records its seed (20261223) and `data/frontier-run-levels-2026-12-23.log` carries the full level-by-level trace, including the two levels that delivered 16 bits of the 17 available — so a disagreement can be located at a level rather than argued about in aggregate. Every figure in `02-results.md` carries a source key, so a reader who finds a number they do not believe can go to the exact file it came from. Disagreements about the numbers are useful; disagreements about what the numbers mean are settled in `02-results.md` §6 and §7, which were written to pre-empt them.
 
 ## Status of the repository
 
-Nothing in this package has been committed. The repository is untouched: the record corrections listed in `01-harness.md` §7 are drafted and unlanded, and they are the author's to apply.
+**This package is committed, and the committed copies are not these.** Read on the author's machine on 29 December 2026: head `e1ee60f` (CHANGELOG entry 58), tag `v0.7.5`, with the package itself landed one commit earlier as `1c15f0b` — CHANGELOG entries 56–57, tag `v0.7.4`, 23 December. `main` is **two commits ahead of `origin/main`**, so none of it is on GitHub.
+
+Three consequences, before anyone compares a copy against a copy:
+
+- **The four documents committed at `writeups/release/` are this package's first version.** The corrections of 29 December — the five logged at `02-results.md` §9 item 6, the three at item 8, the source-note round at item 9 and the two rounds at items 10 and 11 — are in these project-folder copies only. Nothing in the repository tells a reader which version it is holding, and the word counts differ.
+- **The record corrections listed in `01-harness.md` §8 are landed, all eight, as CHANGELOG entry 56,** the repo-wide "law" wording included. That section is now a record of what the repository used to claim, not a list of outstanding work. The two patches in `../../patches/` are genuinely still unapplied: `analysis/predict.py` in the committed tree contains neither the fitted constants nor an effective-capacity term.
+- **The reproduction scripts are in the repository**, at `writeups/release/repro/`, along with the 15 data files the footnotes point at — so §5 and §6 of the results are reproducible from the repository even though they are not reproducible from this folder.
+
+Earlier versions of this file said the repository was untouched and the corrections unlanded. That was true when it was written on 23 December and false from the moment the package was committed. It is corrected here rather than quietly dropped.

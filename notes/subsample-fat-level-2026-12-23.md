@@ -1,3 +1,10 @@
+> **Scope note added 29 December 2026.** Working evidence note, body unchanged. **The
+> "4.5 PiB fat level" figure below is withdrawn as a figure**: the release package states
+> widths past n = 257 as potential reach and quotes no memory cost for them. The measured
+> content of this note — that cutting the fat level's count by a fraction `f` costs about
+> `r*log2(1/f)` bits at that level, so `f = 0.5` needs spare >= 4 and `f = 0.25` needs >= 6 —
+> is unaffected and is what `writeups/release/02-results.md` §6.1 cites it for.
+
 # Subsampling the fattest memory level — measured (2026-12-23)
 
 Mason asked to test his idea: "skip the biggest memory gate for 512 based on

@@ -82,10 +82,14 @@ honest other half of that contribution.
 
 ## Attribution going forward
 
-Commits are authored by Mason with a `Co-Authored-By` trailer for Claude.
-History before 2026-12-19 is **not** rewritten: the signed tags and their
-OpenTimestamps receipts in `timestamps/` attest to specific commit hashes, and
-rewriting would orphan them and destroy the provenance record.
+Commits are authored by Mason and carry no co-author trailer. The sentence
+here used to say they carry a `Co-Authored-By` trailer for Claude; exactly one
+commit of the forty does, `880b8c6`, which is the commit that added the
+sentence. Sixteen commits are authored `Claude <noreply@anthropic.com>`, and
+they stay that way -- the work was real and the record of it is accurate.
+History is **not** rewritten: the signed tags and their OpenTimestamps receipts
+in `timestamps/` attest to specific commit hashes, and rewriting would orphan
+them and destroy the provenance record.
 
 ## Acknowledgments
 

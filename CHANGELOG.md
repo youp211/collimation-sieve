@@ -1947,3 +1947,144 @@ Files: `analysis/budgetterm.py`, `analysis/closedform.py`,
 `analysis/sensitivity.py`, `analysis/stage2.py`, `analysis/tbar.py`,
 `analysis/warmup.py`, `src/deferred.py`, `src/probe.py`, `src/sweep3.py`,
 `src/zeros.py`, `CHANGELOG.md`.
+
+## 59. The public-release pass: a licence, a script that edits the reader's
+       shell, and a package four revisions behind its own corrections
+       (2026-12-29)
+
+Not a defect found by a gate. This entry records what the pass that prepared
+the repository to be made public changed, and what it deliberately did not.
+
+**No `LICENSE` had ever existed.** Forty commits, 169 paths ever committed on
+any ref, and not one of them a licence file -- checked over every commit, not
+only at head. Without one the default is all rights reserved, so a reader
+could see the work and could not use it, which is the opposite of what
+archiving it is for. It is now **BSD 3-Clause**, the licence on Peikert's own
+`CollimationSieve` repository, which this project is measured against.
+Copyright Mason Bramer, 2026.
+
+**`fix-gpg-signing.sh` is removed.** It is a top-level executable that appends
+to whichever of `~/.zshrc`, `~/.zprofile` or `~/.bash_profile` it finds and
+runs `brew install`. In a private repository that is a convenience; in a
+public one it is a script that edits the shell configuration of anyone who
+runs it, and it has nothing to do with what this repository is for. Nothing in
+the tree refers to it: `git grep` over head and over every commit finds the
+string only in the script's own usage header, lines 4 and 5, so the removal
+needs no other change. Three byte-identical copies sit outside the repository
+(md5 `1285093564971ceae7a1b5d6b38c3af2`), one of them dated 2026-12-21 and so
+older than the copy committed here, and this pass leaves a fourth beside them.
+It also stays in history at every commit up to this one, which is where anyone
+looking for it will find it: taking a file out of the tree is not taking it
+out of the record, and it was not meant to be.
+
+**The release package's own documents were four revisions behind.** Entry 56
+landed `writeups/release/` as four documents. On 29 December four independent
+readings went through them, each by a reader with no sight of what the
+previous one had done, and each found things the one before it had not; the
+corrected documents land here. The substantive findings, in the order they
+came up:
+
+- **The element-ops/s rate the documents told a reader to size runs with was
+  never measured.** `writeups/release/repro/stream_collimate.py` has no
+  operation counter: a run records `n`, budget, `L`, `sum_t`, `solved`, peak
+  elements, peak RSS and wall seconds, and nothing else. The three "5.7e7 to
+  6.7e7 element-ops/s" figures were hand-computed from `2 * 2^L * budget` and
+  then divided back into the documents' own `ops ~ 2^L * budget`, which drops
+  that factor of two and under-predicts the one measured wall time by exactly
+  it: 2,076 s against the n=257 run's 4,152.8 s. An instrumented copy of the
+  script counts real element-touches at 0.54 to 0.57 times `2^L * budget` --
+  the join is linear in the sum of the two input lengths, not their product --
+  and puts the notional pair count at 29 to 30 times the same form. Three
+  quantities within a factor of sixty, and the documents were dividing one of
+  them by another. Replaced by a ratio against the one cell that has a
+  measured time, stated as the one-point calibration it is.
+- **A correction appended underneath the thing it corrects is not a
+  correction.** Three places still carried "use 5.7e7 when sizing" as a live
+  instruction in bold with its retraction in the paragraph below. A reader
+  skimming for a number takes the bold one. Replaced in place, not annotated.
+- **The margin bins hold under leave-one-budget-out refitting and not under
+  the published constants.** Refit: no solve in 7,860 trials over 131 cells
+  below margin -2. Under `3.684` and `-1.862`, which is what anyone applying
+  the relation actually uses: 11 solves in 8,280 trials, all from two budget
+  `2^6` cells, at margins -2.05 (9 of 60) and -2.28 (2 of 60). Both scorings
+  are now stated. The trial count had also been transcribed as 7,740; 131
+  cells at 60 seeds is 7,860.
+- **`data/budget-depth-frontier-2026-12-23.csv` ships 24 n=512 rows** carrying
+  the cost figures this project withdrew -- 4.53 PiB and 1,504 single-core
+  days at its cheapest such row. No document quotes them, but the file is
+  reachable by source key and had nothing in front of it, where the identical
+  case in `data/stream-vs-eager-2026-12-23.csv` was already flagged. It is
+  flagged now, and all thirteen shipped CSVs were swept: only those two carry
+  any row past n = 257.
+- **The README and `01-harness.md` sections 8 and 9 still said that nothing
+  was committed and the eight record corrections unlanded.** Entry 56 landed
+  them, and the package itself has been in the tree since `1c15f0b`. All three
+  places now state the repository state as it was read, including that the
+  committed copies of the four documents were the uncorrected first version --
+  which this commit is what fixes.
+
+**Six evidence notes under `notes/` gain a dated scope header**, bodies
+unchanged, which is the retract-in-place practice the package itself sets out.
+They withdraw the n = 512 cost figures, the 7,740 count, the reading of a
+margin bin as "about 98%" for one cell, four uses of "law" of this project's
+own results that entry 56's pass never reached, and
+`budget-lever-measured`'s "n = 257 remains the live target, blocked by ~580
+GiB of RAM ... not by time and not by the algorithm" -- which the n=257
+streaming run falsified for schedule reach while leaving it standing for
+recovery.
+
+**`AUTHORS.md` claimed an attribution convention the history does not show.**
+"Commits are authored by Mason with a `Co-Authored-By` trailer for Claude":
+exactly one commit of the forty carries that trailer, `880b8c6`, which is the
+commit that added the sentence. Corrected to what the DAG shows. The sixteen
+commits authored `Claude <noreply@anthropic.com>` stay as they are -- the work
+was real, the record of it is accurate, and rewriting would orphan fifteen
+signed tags and their OpenTimestamps receipts.
+
+### Found, not fixed
+
+**The three eager-memory rows of the streaming ladder were traced, and the
+convention behind them cannot be read off any code that still exists.**
+`02-results.md` section 5 notes that n=130, 160 and 190 differ from the
+closed-form eager peak by -2.9%, +0.4% and -0.2% while n=100 and n=257
+reproduce it exactly, and says the script has not been re-read. It has now
+been read, and it does not contain the column: `stream_collimate.py` returns a
+peak *element count* and a solved flag, writes no file, and converts nothing
+to bytes. No file on the machine outside the CSV itself, this commit's own
+patch and the documents contains the strings `eager_peak_bytes` or
+`stream_peak_bytes`, so the driver that wrote
+`data/stream-schedule-ladder-2026-12-23.csv` is gone. What the numbers show
+instead: dividing the eager column by the closed-form peak gives exactly
+145.00 B/element at n=100 and n=257 and 140.80, 145.60 and 144.77 at the other
+three, and the two suspiciously round values are what back-computing bytes
+from an already-rounded human figure produces. That reads as a presentation
+artefact rather than a second memory model, but it is an inference from five
+numbers and not a reading of code, so the document's "unverified" stands as
+written and the column stays marked computed rather than measured.
+
+**And one the trace turned up.** The same section says of the streaming column
+that "divided by 145 B it returns the recorded peak element counts, including
+1,361,067 at n=257". That holds for the row it names, exactly. It does not
+hold for the other four: n=190's 23,279,861 B over 145 is 160,550.8 elements,
+and n=100's figure is a round 1.0 MiB where `L * budget` at that cell is about
+14,336 elements, or 2.0 MiB at the same convention. The sentence is true of
+its example and overstated as a column-wide check. Recorded here rather than
+patched, because the documents in this commit are the ones four independent
+readings have already been through, and a fifth edit made after the last of
+them has not been checked by anyone.
+
+### What this pass did not change
+
+No `.py` file in the tree, no data file, no gate and no golden trace. The
+whole of it is one new licence file, one deleted script, four documents, six
+note headers and one sentence of `AUTHORS.md`.
+
+Files: `LICENSE` (new), `fix-gpg-signing.sh` (deleted), `AUTHORS.md`,
+`writeups/release/README.md`, `writeups/release/01-harness.md`,
+`writeups/release/02-results.md`, `writeups/release/03-mathematics.md`,
+`notes/budget-lever-measured-2026-12-23.md`,
+`notes/collimation-sieve-scaling-evidence-2026-12-22.md`,
+`notes/n512-cheapest-setting-2026-12-23.md`,
+`notes/scheduling-rule-comparison-2026-12-23.md`,
+`notes/solve-frontier-sweep-2026-12-23.md`,
+`notes/subsample-fat-level-2026-12-23.md`, `CHANGELOG.md`.

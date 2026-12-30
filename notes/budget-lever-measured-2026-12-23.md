@@ -1,3 +1,17 @@
+> **Scope note added 29 December 2026.** Working evidence note, body unchanged, kept as the
+> record behind the release package's footnotes (source key N7, cited from `02-results.md` §8
+> and three times in `03-mathematics.md`). **Two claims in it are superseded.**
+> "n = 257 remains the live target, blocked by ~580 GiB of RAM at budget `2^17` depth 20, not
+> by time and not by the algorithm" was computed for the **eager** evaluator and is false for
+> schedule reach: the streaming evaluator cleared 257 bits on this hardware at a measured peak
+> RSS of 129.4 MiB. It stands for **recovery**, which still needs the real survivors of the
+> whole fat level. And the "petabyte figure already on record" for n = 512 is withdrawn —
+> widths past n = 257 are potential reach, not a costed figure. The measured content this note
+> is cited for — op cost turning at `sqrt(n)`, peak memory at `2^(2*sqrt n)` elements, and the
+> effective-capacity rule's first false positives below budget `2^6` — is unaffected. Its
+> counts, re-derived 29 December: the shipped cell file holds **44 cells**, 41 at budget `2^6`
+> or above, 40 inside the rule's stated `2^6`..`2^18` range.
+>
 # The budget lever: measured, not derived (2026-12-23)
 
 **Question (Mason).** *"Can't we technically just run a much larger curve like 512 then and rely mostly on that lever in specific? And cut ops cost?"*

@@ -1,3 +1,14 @@
+> **Scope note added 29 December 2026.** Working evidence note, body unchanged, kept
+> as the record behind the release package's footnotes (source key N7).
+> **Every n = 512 cost figure below is superseded and must not be quoted from here** —
+> the peak of `2^45` elements, 4.6 PiB, the ~320 single-core days, and the PiB-against-width
+> table. The release package states widths past n = 257 as *potential reach and not a costed
+> figure*, because the closed forms' inputs were fitted far below those budgets and depths,
+> nothing near them has been run, and the one place the peak estimate could be checked
+> against a real run it was 1.59x high. The rows this note is actually cited for — the
+> `log2(min ops) - 2*sqrt(n)` values at n = 36, 64, 100, 144 in `writeups/release/03-mathematics.md`
+> §8 — are unaffected.
+
 # Cheapest tunable setting for n = 512 (2026-12-23)
 
 Mason asked for the cheapest (budget, depth) that can literally be tuned to clear n = 512,
