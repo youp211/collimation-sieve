@@ -2088,3 +2088,46 @@ Files: `LICENSE` (new), `fix-gpg-signing.sh` (deleted), `AUTHORS.md`,
 `notes/scheduling-rule-comparison-2026-12-23.md`,
 `notes/solve-frontier-sweep-2026-12-23.md`,
 `notes/subsample-fat-level-2026-12-23.md`, `CHANGELOG.md`.
+
+## 60. The front page never carried the claim boundary, and the repository
+had no citation file (2026-12-31)
+
+Found while preparing the archive for a citable DOI record, by checking the
+two things the release plan calls non-negotiable before publishing rather
+than assuming them.
+
+**The required claim-boundary text was nowhere in the repository.** Not in
+`README.md`, not in `RESULTS.md`, not in `FINDINGS.md`. The front page does
+open with a scope note -- that this is not a faithful model of Kuperberg's
+collimation sieve, and that nothing measured here is evidence about
+collimation sieves, CSIDH or isogeny-based cryptography -- and that note is
+accurate and stays first in substance. But it is a statement about the
+*object*, and the boundary that actually governs how every number here reads
+is a different one: `solved` means the schedule cleared `n` bits, not that a
+key was recovered. The nearest statements of it were page-deep, in
+`writeups/release/README.md` and `writeups/release/01-harness.md`, which a
+reader meeting this repository through an archive record would reach long
+after forming an impression. This entry puts the text immediately under the
+title, ahead of the scope note, in the words the release plan fixed.
+
+Nothing in the claim changed. The 0.00 recovery figures it quotes were
+measured on 23 December and are in `writeups/release/02-results.md` §6:
+fabricating the fat level, or keeping 50%, 25% or 10% of it and refilling the
+count, each completes the schedule and recovers nothing, because a final
+survivor yields the secret only if its entire lineage to the leaves is real.
+
+**There was no `CITATION.cff`.** An archive reads licence and author metadata
+from `.zenodo.json` first and `CITATION.cff` second, and GitHub renders a
+"Cite this repository" button from the latter; the repository had neither. The
+new file states BSD-3-Clause, the version, and a title and abstract that
+describe the object rather than advertising a result -- deliberately, since an
+abstract is the first thing a reader meets and so the cheapest place to make
+the boundary unmissable. No `.zenodo.json` was added: for an upload whose
+metadata is filled in by hand, the form's own fields win.
+
+### What this pass did not change
+
+No `.py` file, no data file, no gate, no golden trace, and no figure or claim
+anywhere in the record. Thirteen gates, zero failed, before and after.
+
+Files: `README.md`, `CITATION.cff` (new), `CHANGELOG.md`.

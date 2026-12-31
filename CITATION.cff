@@ -1,0 +1,22 @@
+cff-version: 1.2.0
+message: "If you use this harness or cite its measurements, please cite it as below."
+title: "collimation-sieve: a measurement harness for a budget-capped combination tree, with its defect log"
+authors:
+  - family-names: Bramer
+    given-names: Mason
+type: software
+license: BSD-3-Clause
+version: v0.7.7
+date-released: 2026-12-31
+keywords:
+  - measurement harness
+  - defect log
+  - abelian hidden shift
+  - regression testing
+  - reproducibility
+abstract: >
+  A classical simulator of a collimation-shaped search over integers mod 2^n,
+  with the measurement record and defect log produced while building it. It has
+  no group action, no isogenies and no quantum state, and it is not a faithful
+  model of Kuperberg's collimation sieve. The harness measures schedule reach,
+  not key recovery.

@@ -1,5 +1,21 @@
 # collimation-sieve
 
+> **What this measures.** This harness measures **schedule reach, not key
+> recovery.** "Solved" here means `M == 1` — the schedule cleared `n` bits. The
+> main harness never plants a secret and never checks a value against one: leaf
+> pools are `[0, random]` and the final survivor is trivially 0. Every result
+> recorded here, including the n = 136 confirmation and the 198-bit frontier
+> figure, is a statement about schedule reach and capacity, and **not** about
+> key recovery.
+>
+> A separate value-faithful harness, which does plant a secret and carry it as a
+> phase through the mask arithmetic, measured recovery at **0.00 whenever the
+> real fat-level survivors are absent** — fabricating the level, or keeping 50%,
+> 25% or 10% of it and refilling the count, each solved the schedule and
+> recovered nothing. A final survivor yields the secret only if its entire
+> lineage to the leaves is real. **Completing the schedule is not getting the
+> secret.**
+
 **Scope, first: this is not a faithful model of Kuperberg's collimation sieve.**
 At a fixed budget it scales as `2^(n/log2(budget))`, which is exponential in
 `n`; the collimation sieve runs in `exp(O(sqrt(log N)))` time and queries, which
